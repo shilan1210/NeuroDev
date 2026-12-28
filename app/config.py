@@ -1,3 +1,4 @@
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,10 +18,11 @@ class Settings(BaseSettings):
     GROQ_TEMPERATURE: float = 0.2
 
     # --------------------------------------------------
-    # Replicate - BGE-M3 Embeddings
+    # Cloudflare Workers AI - Embeddings
     # --------------------------------------------------
-    REPLICATE_API_TOKEN: str
-    EMBEDDING_MODEL: str = "BAAI/bge-m3"
+    CLOUDFLARE_ACCOUNT_ID: str
+    CLOUDFLARE_API_TOKEN: str
+    EMBEDDING_MODEL: str
 
     # --------------------------------------------------
     # Redis - Short Term Memory

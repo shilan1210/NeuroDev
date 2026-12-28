@@ -1,13 +1,15 @@
+
 from __future__ import annotations
 
 import json
 import uuid
+import urllib.request
+import urllib.error
 from datetime import datetime, timezone
 from typing import Any
 
 import psycopg
 import redis
-import replicate
 
 from app.config import settings
 
@@ -58,9 +60,6 @@ class MemoryService:
     ) -> None:
         """
         Store a recent conversation message in Redis.
-
-        Redis is intentionally used for temporary conversational
-        context rather than permanent project knowledge.
         """
 
         key = f"neurodev:session:{session_id}"
@@ -73,7 +72,6 @@ class MemoryService:
 
         self.redis.rpush(key, json.dumps(message))
 
-        # Automatically expire inactive sessions.
         self.redis.expire(
             key,
             settings.REDIS_TTL,
@@ -114,7 +112,7 @@ class MemoryService:
         )
 
     # ======================================================
-    # EMBEDDINGS - BGE-M3 / REPLICATE
+    # EMBEDDINGS - BGE-M3 / CLOUDFLARE WORKERS AI
     # ======================================================
 
     def generate_embedding(
@@ -122,28 +120,84 @@ class MemoryService:
         text: str,
     ) -> list[float]:
         """
-        Generate a semantic embedding using BGE-M3
-        through Replicate.
+        Generate a semantic embedding using Cloudflare Workers AI.
         """
 
-        output = replicate.run(
-            self.embedding_model,
-            input={
-                "text": text,
+        account_id = settings.CLOUDFLARE_ACCOUNT_ID
+        api_token = settings.CLOUDFLARE_API_TOKEN
+
+        url = (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            f"{account_id}/ai/run/{self.embedding_model}"
+        )
+
+        payload = json.dumps({
+            "text": [text],
+        }).encode("utf-8")
+
+        request = urllib.request.Request(
+            url,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_token}",
+                "Content-Type": "application/json",
             },
+            method="POST",
         )
 
-        # Replicate model outputs can vary depending on
-        # the deployed BGE-M3 version.
-        if isinstance(output, list):
-            return [float(value) for value in output]
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=60,
+            ) as response:
+                result = json.loads(
+                    response.read().decode("utf-8")
+                )
 
-        if hasattr(output, "__iter__"):
-            return [float(value) for value in output]
+        except urllib.error.HTTPError as error:
+            error_body = error.read().decode(
+                "utf-8",
+                errors="replace",
+            )
 
-        raise ValueError(
-            "Unexpected embedding output from Replicate."
+            raise RuntimeError(
+                f"Cloudflare embedding request failed "
+                f"(HTTP {error.code}): {error_body}"
+            ) from error
+
+        except urllib.error.URLError as error:
+            raise RuntimeError(
+                f"Could not connect to Cloudflare AI: "
+                f"{error.reason}"
+            ) from error
+
+        if not result.get("success"):
+            raise RuntimeError(
+                f"Cloudflare embedding error: "
+                f"{result.get('errors')}"
+            )
+
+        embedding_data = (
+            result.get("result", {}).get("data")
         )
+
+        if not embedding_data or not embedding_data[0]:
+            raise ValueError(
+                "Cloudflare returned an empty embedding."
+            )
+
+        embedding = [
+            float(value)
+            for value in embedding_data[0]
+        ]
+
+        if len(embedding) != settings.VECTOR_DIMENSION:
+            raise ValueError(
+                f"Expected {settings.VECTOR_DIMENSION} dimensions, "
+                f"received {len(embedding)}."
+            )
+
+        return embedding
 
     # ======================================================
     # POSTGRESQL - STRUCTURED LONG TERM MEMORY
@@ -160,9 +214,6 @@ class MemoryService:
     ) -> str:
         """
         Store a structured technical decision.
-
-        PostgreSQL stores the actual project fact/decision,
-        its reasoning and provenance.
         """
 
         decision_id = str(uuid.uuid4())
@@ -185,14 +236,8 @@ class MemoryService:
                         created_at
                     )
                     VALUES (
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s
+                        %s, %s, %s, %s,
+                        %s, %s, %s, %s
                     )
                     """,
                     (
@@ -298,13 +343,8 @@ class MemoryService:
                         created_at
                     )
                     VALUES (
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s,
-                        %s
+                        %s, %s, %s, %s,
+                        %s, %s, %s
                     )
                     """,
                     (
@@ -388,16 +428,6 @@ class MemoryService:
     ) -> dict[str, Any]:
         """
         Retrieve context from all three memory layers.
-
-        Returns:
-            short_term:
-                Recent conversation from Redis.
-
-            decisions:
-                Structured technical decisions from PostgreSQL.
-
-            semantic:
-                Relevant historical knowledge from pgvector.
         """
 
         short_term = []
