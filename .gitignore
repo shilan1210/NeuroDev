@@ -1,0 +1,40 @@
+.env
+.env.*
+!.env.example
+.venv/
+.venv_old/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+.venv_old/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Backups
+*.bak
+*.backup
+
+# IDE
+.vscode/
+
+# Generated files
+*.log
+
+# Node.js dependencies
+node_modules/
+dist/
+

@@ -1,0 +1,20 @@
+{"question_id": "P01", "question": "What memory architecture does NeuroDev use?", "reference_answer": "NeuroDev uses a three-layer memory architecture.", "source_memory_id": "ND001-V01"}
+{"question_id": "P02", "question": "What does Redis store?", "reference_answer": "Redis stores short-term session and conversation context.", "source_memory_id": "ND002-V01"}
+{"question_id": "P03", "question": "What does PostgreSQL store?", "reference_answer": "PostgreSQL stores structured long-term project knowledge, decisions, reasoning, and provenance.", "source_memory_id": "ND003-V01"}
+{"question_id": "P04", "question": "What is pgvector used for?", "reference_answer": "pgvector supports semantic similarity search over stored memory embeddings.", "source_memory_id": "ND004-V01"}
+{"question_id": "P05", "question": "Which embedding model does NeuroDev use?", "reference_answer": "BGE-M3 is used as the embedding model.", "source_memory_id": "ND005-V01"}
+{"question_id": "P06", "question": "How is BGE-M3 accessed?", "reference_answer": "NeuroDev runs BGE-M3 locally in the API container using FlagEmbedding; it does not use the Replicate API for embeddings.", "source_memory_id": "ND006-V01"}
+{"question_id": "P07", "question": "Which LLM API does NeuroDev use?", "reference_answer": "Groq provides the language-model API used by NeuroDev.", "source_memory_id": "ND007-V01"}
+{"question_id": "P08", "question": "How does NeuroDev provide context to the LLM?", "reference_answer": "NeuroDev combines structured memory and semantic retrieval to provide relevant context to the LLM.", "source_memory_id": "ND008-V01"}
+{"question_id": "P09", "question": "What is cross-session recall?", "reference_answer": "Cross-session recall means information from one session can be retrieved in a later session.", "source_memory_id": "ND009-V01"}
+{"question_id": "P10", "question": "What is memory provenance?", "reference_answer": "Memory provenance records where stored information came from.", "source_memory_id": "ND010-V01"}
+{"question_id": "P11", "question": "What does keyword retrieval match?", "reference_answer": "Keyword retrieval can match literal terms in a query and stored memory.", "source_memory_id": "ND011-V01"}
+{"question_id": "P12", "question": "What does semantic retrieval aim to find?", "reference_answer": "Semantic retrieval aims to find meaning-related memories even when wording differs.", "source_memory_id": "ND012-V01"}
+{"question_id": "P13", "question": "What unit is used for latency?", "reference_answer": "Latency is measured in milliseconds for backend stages and end-to-end requests.", "source_memory_id": "ND013-V01"}
+{"question_id": "P14", "question": "What does Recall@k measure?", "reference_answer": "Recall at k measures whether the relevant memory appears within the first k results.", "source_memory_id": "ND014-V01"}
+{"question_id": "P15", "question": "How is MRR calculated?", "reference_answer": "Mean Reciprocal Rank averages the reciprocal rank of the correct result, using zero when absent.", "source_memory_id": "ND015-V01"}
+{"question_id": "P16", "question": "What is HNSW used for?", "reference_answer": "HNSW is an approximate-nearest-neighbour index option for vector search.", "source_memory_id": "ND016-V01"}
+{"question_id": "P17", "question": "What is IVFFlat?", "reference_answer": "IVFFlat is an approximate-nearest-neighbour index option supported by pgvector.", "source_memory_id": "ND017-V01"}
+{"question_id": "P18", "question": "Which areas should NeuroDev be evaluated on?", "reference_answer": "NeuroDev evaluation compares retrieval, cross-session recall, answer quality, latency, and scalability.", "source_memory_id": "ND018-V01"}
+{"question_id": "P19", "question": "What is the stateless LLM baseline?", "reference_answer": "A stateless LLM baseline answers without access to persistent conversation memory.", "source_memory_id": "ND019-V01"}
+{"question_id": "P20", "question": "What dimensions do raters score?", "reference_answer": "Answer quality is judged by human raters for relevance, correctness, and avoiding repeated questions.", "source_memory_id": "ND020-V01"}

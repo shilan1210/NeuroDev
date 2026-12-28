@@ -1,0 +1,7 @@
+stage,p50_ms,p95_ms,runs
+redis_context_read,0.072112001,0.148441699,50
+postgres_query,7.063326,7.65844395,50
+query_embedding,157.942068,178.590742,50
+pgvector_similarity_search,170.702655,188.1456661,50
+llm_call,623.650651,2683.698465,50
+end_to_end,6472.737182,7588.790109,50

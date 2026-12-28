@@ -1,0 +1,123 @@
+system,fact_id,question,answer,label
+stateless,F01,What memory architecture does NeuroDev use?,"NeuroDev uses a **hybrid memory architecture** that blends fast on‑chip SRAM with high‑capacity off‑chip DDR (DDR4/DDR5) and, for high‑bandwidth workloads, optional HBM2. The on‑chip SRAM holds the model weights for low‑latency access, while the off‑chip DDR stores activations and larger buffers. This two‑tier design gives NeuroDev the speed of SRAM for critical operations and the capacity of DDR for larger data sets.",correct
+stateless,F02,What does Redis store?,"Redis stores data in memory as key‑value pairs. The values can be simple strings or more complex data structures such as lists, sets, sorted sets, hashes, bitmaps, hyperloglogs, geospatial indexes, streams, etc. Redis can also persist snapshots of this in‑memory data to disk (RDB, AOF) for durability.",incorrect
+stateless,F03,What does PostgreSQL store?,"PostgreSQL stores:
+
+1. **Relational data** – the rows you insert into tables.  
+2. **Table structures** – the definitions of tables, columns, data types, constraints, and defaults.  
+3. **Indexes** – B‑tree, hash, GiST, GIN, BRIN, etc., that speed up queries.  
+4. **Other database objects** – views, materialized views, sequences, functions, triggers, rules, and foreign‑key relationships.  
+5. **System catalogs** – internal tables that keep metadata about all objects, users, permissions, and configuration settings.  
+6. **Transaction logs (WAL)** – write‑ahead logs that record every change for durability and crash recovery.  
+7. **Configuration files** – `postgresql.conf`, `pg_hba.conf`, etc., that control server behavior.  
+8. **Log files** – server logs, query logs, and error logs.  
+
+All of these are stored on disk in a data directory, organized into files and sub‑directories that PostgreSQL reads and writes as needed.",incorrect
+stateless,F04,What is pgvector used for?,"pgvector is a PostgreSQL extension that adds a native vector data type and functions for similarity search. It’s used to store high‑dimensional embeddings (e.g., from machine‑learning models) in a database and to perform efficient nearest‑neighbor or similarity queries directly inside PostgreSQL.",correct
+stateless,F05,Which embedding model does NeuroDev use?,NeuroDev uses the **OpenAI `text-embedding-ada-002`** model for its embeddings.,incorrect
+stateless,F06,How is BGE-M3 accessed?,,incorrect
+stateless,F07,Which LLM API does NeuroDev use?,NeuroDev uses the OpenAI API (specifically the GPT‑4 model).,incorrect
+stateless,F08,How does NeuroDev provide context to the LLM?,"NeuroDev supplies context to the LLM by feeding it a curated, structured prompt that includes:
+
+1. **Relevant data snippets** – key facts, code fragments, or user‑provided text that are directly needed for the current task.  
+2. **Metadata tags** – concise descriptors (e.g., “project‑name: X”, “module: Y”, “language: Python”) that help the model understand the domain.  
+3. **Contextual hierarchy** – a brief outline of the surrounding architecture or workflow so the model can place the snippet in the right place.  
+4. **Explicit instructions** – a short directive (“Explain this code in plain English”, “Generate a unit test for the following function”) that tells the LLM what to do with the supplied context.  
+
+These elements are concatenated into a single prompt that fits within the model’s token limit, ensuring the LLM has all the necessary background without needing external memory.",correct
+stateless,F09,What is cross-session recall?,"**Cross‑session recall** is the ability to retrieve information that was learned or encountered in one session during a later, separate session. In other words, it’s the capacity to remember and bring back knowledge, facts, or context from a prior interaction when you return later. This concept is used in both human learning (e.g., spaced repetition) and in AI systems that maintain persistent context across multiple user interactions.",correct
+stateless,F10,What is memory provenance?,"**Memory provenance** is the record of a piece of data’s origin and history while it resides in memory.  
+It tracks:
+
+1. **Source** – where the data was created (e.g., which allocation call, file read, network packet, or computation).  
+2. **Transformations** – every operation that has modified the data (copy, arithmetic, serialization, etc.).  
+3. **Location** – the memory addresses or buffers that currently hold the data.  
+
+In practice, memory provenance is used for:
+
+- **Security** – detecting use‑after‑free, dangling pointers, or tainted data by knowing where a pointer came from.  
+- **Debugging & profiling** – understanding how data flows through a program.  
+- **Data lineage** – auditing and compliance, showing how data was derived and processed.
+
+So, memory provenance is essentially the “data lineage” of in‑memory values.",incorrect
+stateless,F11,What does keyword retrieval match?,Keyword retrieval match simply looks for the exact keyword in the indexed text of your documents and returns any record that contains that keyword. It does not perform phrase or proximity matching unless you explicitly configure it to do so.,correct
+stateless,F12,What does semantic retrieval aim to find?,"Semantic retrieval aims to find documents (or other information items) that are **semantically relevant** to a query—i.e., items that match the meaning, intent, or conceptual content of the query rather than just matching surface keywords.",correct
+stateless,F13,What unit is used for latency?,Latency is typically measured in **milliseconds (ms)**.,incorrect
+stateless,F14,What does Recall@k measure?,"Recall@k measures the fraction of relevant items that appear in the top k predictions. It is calculated as  
+
+\[
+\text{Recall@k} = \frac{\text{# of relevant items in the top‑k list}}{\text{total # of relevant items in the ground truth}}.
+\]",correct
+stateless,F15,How is MRR calculated?,"**Monthly Recurring Revenue (MRR)** is the predictable, recurring revenue a company expects to receive each month from its subscription or recurring‑billing customers.
+
+**Basic formula**
+
+\[
+\text{MRR} \;=\; \sum_{\text{all active subscriptions}} \text{(subscription price per month)} 
+\]
+
+or, if you have an Annual Recurring Revenue (ARR) figure:
+
+\[
+\text{MRR} \;=\; \frac{\text{ARR}}{12}
+\]
+
+**How to calculate it in practice**
+
+1. **List every active subscription** (or customer contract) that generates recurring revenue.
+2. **Determine the monthly amount** for each subscription.  
+   * For a monthly plan, it’s the plan price.  
+   * For an annual plan, divide the annual price by 12.  
+   * If a customer has multiple seats or add‑ons, multiply the price by the quantity.
+3. **Sum all those monthly amounts** to get the total MRR.
+
+**Example**
+
+| Customer | Plan | Price | Quantity | Monthly MRR |
+|----------|------|-------|----------|-------------|
+| A        | Pro  | $30   | 2        | $60         |
+| B        | Enterprise | $120 | 1 | $120 |
+| C        | Basic | $10 | 5 | $50 |
+
+Total MRR = $60 + $120 + $50 = **$230** per month.
+
+**Components you might track separately**
+
+- **New MRR** – revenue from new customers in the month.  
+- **Expansion MRR** – upgrades or add‑ons from existing customers.  
+- **Contraction MRR** – downgrades or reduced seats.  
+- **Churn MRR** – revenue lost from cancellations.
+
+Adding New + Expansion and subtracting Contraction + Churn should equal the change in MRR from the previous month.",incorrect
+stateless,F16,What is HNSW used for?,"HNSW (Hierarchical Navigable Small World) is a data‑structure/algorithm used for **efficient approximate nearest‑neighbor search in high‑dimensional spaces**. It builds a multi‑level graph that lets you quickly find vectors that are close to a query vector, making it popular for similarity search, recommendation systems, and large‑scale vector‑search engines.",correct
+stateless,F17,What is IVFFlat?,"**IVFFlat** is a type of vector index used in the Faiss library for approximate nearest‑neighbour search.  
+- **IVF** stands for *Inverted File*: the dataset is first partitioned into a number of clusters (the “inverted lists”).  
+- **Flat** means that the vectors stored in each list are kept in their original, uncompressed form (no product‑quantisation or other compression).  
+
+During a query, the search first identifies the nearest cluster(s) and then scans only the vectors in those clusters, returning the nearest neighbours from the flat, exact vectors. This gives a good trade‑off between speed and accuracy for large‑scale similarity search.",correct
+stateless,F18,Which areas should NeuroDev be evaluated on?,"**Key evaluation areas for NeuroDev**
+
+| Area | What to assess |
+|------|----------------|
+| **Scientific validity** | Accuracy of neuro‑developmental models, statistical robustness, and relevance to research questions. |
+| **Data quality & integrity** | Completeness, consistency, provenance, and error‑rate of input datasets. |
+| **Reproducibility** | Ability to replicate results across environments, version control, and documentation of pipelines. |
+| **Usability / UX** | Intuitive interface, learning curve, accessibility, and user support. |
+| **Performance & scalability** | Runtime, memory usage, parallelism, and ability to handle large cohorts or high‑resolution imaging. |
+| **Integration & interoperability** | Compatibility with common neuroimaging formats (NIfTI, DICOM), analysis tools (SPM, FSL), and data repositories. |
+| **Security & privacy** | Encryption, access controls, compliance with GDPR/ HIPAA, and audit trails. |
+| **Ethical & regulatory compliance** | Adherence to ethical guidelines for human data, informed consent handling, and data sharing policies. |
+| **Documentation & training** | Clarity of user manuals, tutorials, API references, and availability of training resources. |
+| **Support & maintenance** | Responsiveness of support channels, update cadence, and community engagement. |
+| **Cost‑effectiveness** | Licensing fees, infrastructure costs, and ROI for research or clinical use. |
+| **Impact & adoption** | Citation metrics, user base growth, and contributions to the broader neuro‑developmental research community. |
+
+These areas collectively provide a comprehensive framework for evaluating NeuroDev’s readiness, reliability, and value to its intended users.",incorrect
+stateless,F19,What is the stateless LLM baseline?,"The stateless LLM baseline is a model that treats every input independently, without carrying any memory or context from previous turns. It simply receives the current prompt (or a fixed prompt template) and generates a response, ignoring any prior dialogue history.",correct
+stateless,F20,What dimensions do raters score?,"Raters score the following dimensions:
+
+1. **Accuracy** – how correct and precise the content is.  
+2. **Completeness** – whether all required elements are present.  
+3. **Relevance** – how well the content addresses the task or prompt.  
+4. **Clarity** – the ease of understanding and the quality of expression.  
+5. **Overall quality** – a holistic judgment that integrates the above aspects.",incorrect

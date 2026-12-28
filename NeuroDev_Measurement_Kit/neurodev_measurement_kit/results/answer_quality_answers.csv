@@ -1,0 +1,652 @@
+question_id,system,question,reference_answer,answer
+P01,stateless,What memory architecture does NeuroDev use?,NeuroDev uses a three-layer memory architecture.,
+P01,neurodev,What memory architecture does NeuroDev use?,NeuroDev uses a three-layer memory architecture.,"NeuroDev is built around a **three‑layer memory architecture**:
+
+| Layer | Purpose | Typical Storage |
+|-------|---------|-----------------|
+| **Short‑term (session) layer** | Holds the current conversation context and any transient data needed for the next turn. | **Redis** – an in‑memory key/value store that gives fast read/write access and is ideal for short‑lived session data. |
+| **Intermediate layer** | Stores information that should persist across a few interactions but isn’t needed long‑term (e.g., user preferences, recent actions). | Often a lightweight database or cache (e.g., a small SQL/NoSQL store). |
+| **Long‑term layer** | Keeps durable, historical data that can be referenced later (e.g., user profiles, past conversations). | A persistent database such as PostgreSQL, MongoDB, or a vector store for embeddings. |
+
+In addition, NeuroDev’s core language‑model component is **stateless**—it does not retain conversation memory on its own. All context is supplied from the memory layers, especially the Redis layer for the current session. This design keeps the LLM baseline lightweight while still allowing rich, multi‑turn interactions through the layered memory stack."
+P02,stateless,What does Redis store?,Redis stores short-term session and conversation context.,"Redis stores data in memory as key‑value pairs, where the values can be any of its supported data structures: strings, hashes, lists, sets, sorted sets, bitmaps, hyperloglogs, geospatial indexes, streams, etc. It can also persist snapshots or append‑only logs to disk for durability, but its primary storage is in‑memory."
+P02,neurodev,What does Redis store?,Redis stores short-term session and conversation context.,"Redis is an in‑memory, key‑value data store that can persist data to disk if needed.  
+In practice it’s used for:
+
+| Typical use | What Redis stores |
+|-------------|-------------------|
+| **Session data** | User‑specific session objects (e.g., authentication tokens, cart contents) that need to be read and written quickly. |
+| **Conversation context** | Short‑term chat or dialogue state (e.g., the last few messages, user preferences) that the LLM needs to reference during a session. |
+| **Caching** | Frequently accessed data (query results, rendered pages, API responses) to reduce load on slower back‑ends. |
+| **Message queues / pub‑sub** | Queues of tasks or real‑time events that other services consume. |
+| **Counters / rate‑limiting** | Atomic counters, sliding windows, or token buckets for throttling. |
+
+Redis supports a variety of data structures—strings, hashes, lists, sets, sorted sets, bitmaps, hyperloglogs, geospatial indexes, and streams—so you can choose the most efficient format for each use case.
+
+In the context of this project, Redis is specifically employed to hold **short‑term session and conversation context** so that the LLM can quickly access the relevant state without having to query a slower persistent store."
+P03,stateless,What does PostgreSQL store?,"PostgreSQL stores structured long-term project knowledge, decisions, reasoning, and provenance.","PostgreSQL is a full‑featured relational database, so it keeps **all of the usual database objects** plus the supporting infrastructure that makes the system work:
+
+| What it stores | Where it lives |
+|----------------|----------------|
+| **Tables** – the rows of data you insert | In data files (one file per table or partition) in the cluster’s data directory |
+| **Indexes** – B‑tree, hash, GiST, GIN, BRIN, etc. | In separate data files that reference the table’s pages |
+| **Sequences** – auto‑increment counters |"
+P03,neurodev,What does PostgreSQL store?,"PostgreSQL stores structured long-term project knowledge, decisions, reasoning, and provenance.","PostgreSQL is a full‑featured relational database system, so it stores **structured data** in a way that can be queried, updated, and maintained with ACID guarantees. In practice, a PostgreSQL instance holds:
+
+| What it stores | Where it lives | Why it matters |
+|----------------|----------------|----------------|
+| **Tables** – rows of data organized into columns with defined types (e.g., `INTEGER`, `TEXT`, `JSONB`, `BYTEA`, etc.) | In data files on disk (one file per table or per partition) | The primary repository for your application’s facts. |
+| **Indexes** – B‑tree, hash, GiST, GIN, BRIN, etc. | Separate files or appended to the table file | Speed up look‑ups, joins, and constraints. |
+| **Schemas** – logical namespaces that group tables, views, functions, etc. | Stored in the system catalog | Keeps objects organized and avoids name clashes. |
+| **System catalogs** – metadata about tables, columns, types, constraints, users, roles, permissions, etc. | Special tables in the `pg_catalog` schema | PostgreSQL’s internal “database of databases.” |
+| **Constraints & triggers** – rules that enforce data integrity and trigger actions | Stored as part of the table definition in the catalog | Ensures business rules are enforced automatically. |
+| **Views, materialized views, functions, and stored procedures** | Stored in the catalog and as separate files for large objects | Encapsulate reusable logic and query patterns. |
+| **Transaction logs (Write‑Ahead Log, WAL)** | A sequence of log files | Guarantees durability and enables crash recovery, replication, and point‑in‑time recovery. |
+| **Large Objects (LOBs)** – blobs, images, PDFs, etc. | Stored in a special system table (`pg_largeobject`) or as external files | Allows storing binary data that doesn’t fit in a normal column. |
+| **Configuration parameters** – `postgresql.conf`, `pg_hba.conf`, etc. | Text files in the data directory | Control server behavior, authentication, and performance. |
+| **Extensions** – e.g., PostGIS, pg_trgm, hstore | Installed as shared libraries and catalog entries | Adds new data types, operators, and functions. |
+
+### How it’s used in this project
+In the context of the NeuroDev system, PostgreSQL is employed to persist **long‑term project knowledge**—such as decisions, reasoning, and provenance—so that this information can be queried, audited, and referenced across sessions. Short‑term session data, on the other hand, is kept in Redis for speed, while the LLM operates statelessly.
+
+### Key take‑aways
+- PostgreSQL stores **structured relational data** plus the metadata that describes that data.
+- It keeps a **write‑ahead log** to guarantee durability and support recovery.
+- The system catalog holds all the **schema definitions, constraints, and permissions**.
+- Large binary objects and extensions are also part of what PostgreSQL can hold.
+
+If you need more detail on a specific aspect (e.g., how WAL works, or how to store JSONB efficiently), let me know!"
+P04,stateless,What is pgvector used for?,pgvector supports semantic similarity search over stored memory embeddings.,"pgvector is a PostgreSQL extension that adds a native vector data type and functions for similarity search. It lets you store high‑dimensional embeddings (e.g., from machine‑learning models) in a database column and perform efficient nearest‑neighbor queries, cosine‑distance, Euclidean‑distance, and other similarity operations directly inside PostgreSQL."
+P04,neurodev,What is pgvector used for?,pgvector supports semantic similarity search over stored memory embeddings.,"**pgvector** is a PostgreSQL extension that adds a native *vector* data type and a set of functions/operators for working with high‑dimensional vectors. It’s primarily used to:
+
+1. **Store embeddings** – You can insert vectors (e.g., 768‑dimensional sentence embeddings, image feature vectors, etc.) directly into a PostgreSQL table as a single column of type `vector`.
+
+2. **Perform similarity search** – The extension provides functions such as `vector_cosine_distance`, `vector_l2_distance`, and `vector_ip` (inner product). These let you compute distances or similarities between vectors and then use PostgreSQL’s indexing (e.g., `ivfflat` or `hnsw`) to efficiently retrieve the nearest neighbors.
+
+3. **Integrate with ML workflows** – Because the vectors live in the database, you can combine them with relational data, run queries that mix text, numbers, and embeddings, and keep everything in a single, ACID‑compliant store.
+
+In short, pgvector turns PostgreSQL into a vector search engine, enabling semantic similarity queries over stored embeddings without needing a separate vector‑search service."
+P05,stateless,Which embedding model does NeuroDev use?,BGE-M3 is used as the embedding model.,NeuroDev uses the **OpenAI `text‑embedding‑ada‑002`** model for generating embeddings.
+P05,neurodev,Which embedding model does NeuroDev use?,BGE-M3 is used as the embedding model.,"I’m not aware of a specific embedding model that NeuroDev has committed to. The project decisions you shared mention the use of Groq for the language‑model API, a three‑layer memory architecture, Redis for short‑term session storage, and a stateless LLM baseline, but none of those decisions reference an embedding model.
+
+If you’re looking for a typical choice, many systems in this space use one of the following:
+
+| Provider | Common embedding models | Typical use cases |
+|----------|------------------------|-------------------|
+| OpenAI | `text-embedding-ada-002`, `text-embedding-3-large` | Semantic search, clustering, similarity scoring |
+| Cohere | `embed-multilingual-v3`, `embed-english-v3` | Multilingual embeddings, intent classification |
+| Hugging Face | `sentence-transformers/all-MiniLM-L6-v2`, `paraphrase-MiniLM-L6-v2` | Open‑source, on‑prem or hosted inference |
+| Google Vertex AI | `textembedding-gecko@001` | Enterprise‑grade embeddings with GCP integration |
+
+If you need to decide on an embedding model, consider factors such as:
+
+1. **Latency** – On‑prem or low‑latency cloud endpoints (e.g., Groq, local inference) if you need sub‑100 ms responses.
+2. **Cost** – Pay‑per‑token or per‑request pricing; some providers offer free tiers for low volumes.
+3. **Language coverage** – If you need multilingual support, look at models that are explicitly trained on multiple languages.
+4. **Integration** – Whether you want a managed API (OpenAI, Cohere, Vertex) or a self‑hosted model (Hugging Face).
+
+If you have a specific requirement or a preferred provider, let me know and I can help narrow down the best embedding model for your use case."
+P06,stateless,How is BGE-M3 accessed?,NeuroDev runs BGE-M3 locally in the API container using FlagEmbedding; it does not use the Replicate API for embeddings.,
+P06,neurodev,How is BGE-M3 accessed?,NeuroDev runs BGE-M3 locally in the API container using FlagEmbedding; it does not use the Replicate API for embeddings.,"**BGE‑M3** is an embedding model that you can call through the **Replicate API**.  
+Replicate hosts the model and exposes a simple HTTP endpoint that accepts a text prompt (or a list of texts) and returns the corresponding embeddings.
+
+### Typical usage
+
+```python
+import requests
+import json
+
+# Replace with your own Replicate API token
+API_TOKEN = ""YOUR_REPLICATE_TOKEN""
+
+headers = {
+    ""Authorization"": f""Token {API_TOKEN}"",
+    ""Content-Type"": ""application/json"",
+}
+
+# The Replicate model identifier for BGE‑M3
+MODEL_ID = ""BAAI/bge-m3""
+
+# Example payload – a single string or a list of strings
+payload = {
+    ""input"": [""What is the capital of France?"", ""Explain quantum entanglement.""]
+}
+
+response = requests.post(
+    f""https://api.replicate.com/v1/predictions"",
+    headers=headers,
+    data=json.dumps({
+        ""model"": MODEL_ID,
+        ""input"": payload[""input""]
+    })
+)
+
+if response.status_code == 200:
+    embeddings = response.json()[""output""]
+    print(embeddings)
+else:
+    print(f""Error {response.status_code}: {response.text}"")
+```
+
+### What happens under the hood
+
+1. **Authentication** – You provide a Replicate API token in the `Authorization` header.  
+2. **Model selection** – The `model` field specifies the BGE‑M3 model (`BAAI/bge-m3`).  
+3. **Input** – The `input` field contains the text(s) you want embeddings for.  
+4. **Response** – Replicate returns a JSON payload with the embeddings (typically a list of vectors, one per input string).
+
+### Things to keep in mind
+
+- **Rate limits**: Replicate imposes limits on how many requests you can make per minute/hour.  
+- **Cost**: Each prediction may incur a cost; check Replicate’s pricing for BGE‑M3.  
+- **Latency**: The round‑trip time depends on your network and Replicate’s load; it’s usually a few hundred milliseconds.  
+
+That’s the standard way to access BGE‑M3: via the Replicate API endpoint."
+P07,stateless,Which LLM API does NeuroDev use?,Groq provides the language-model API used by NeuroDev.,NeuroDev uses the OpenAI API (specifically the GPT‑4 model).
+P07,neurodev,Which LLM API does NeuroDev use?,Groq provides the language-model API used by NeuroDev.,NeuroDev uses **Groq** as its language‑model API. The project decisions explicitly state that Groq is the chosen provider for the LLM backend.
+P08,stateless,How does NeuroDev provide context to the LLM?,NeuroDev combines structured memory and semantic retrieval to provide relevant context to the LLM.,"NeuroDev gives the LLM context by:
+
+1. **Retrieving relevant knowledge** – It queries a vector store (or other knowledge base) for the most semantically similar passages to the user’s prompt.  
+2. **Formatting the prompt** – The retrieved passages are concatenated (or otherwise structured) into a prompt that follows a predefined template.  
+3. **Passing the prompt to the LLM** – The LLM receives this prompt, which contains the user’s question plus the context snippets, and generates a response that is grounded in that context.  
+
+In short, NeuroDev supplies context by fetching the most relevant information from its knowledge store and injecting it into the LLM’s prompt."
+P08,neurodev,How does NeuroDev provide context to the LLM?,NeuroDev combines structured memory and semantic retrieval to provide relevant context to the LLM.,"NeuroDev supplies context to the LLM in a two‑step, layered fashion:
+
+1. **Structured (short‑term) memory**  
+   * **Redis store** – Every user session and the most recent turns of the conversation are kept in Redis.  
+   * **Three‑layer architecture** –  
+     * **Layer 1 – Session cache** (Redis) holds the last few turns (e.g., 5–10 messages) so the LLM can see the immediate dialogue.  
+     * **Layer 2 – Semantic index** (often a vector store) contains embeddings of longer‑term knowledge or past interactions that are relevant to the current topic.  
+     * **Layer 3 – External knowledge base** (optional) pulls in static facts or documents when needed.  
+
+   When a request arrives, NeuroDev pulls the relevant session history from Redis, formats it as a prompt (or system message), and forwards it to the LLM.
+
+2. **Semantic retrieval**  
+   * The system computes an embedding for the user’s current query or the last user message.  
+   * It queries the vector store (Layer 2) to find the most semantically similar passages or prior interactions.  
+   * Those retrieved snippets are concatenated with the session history and inserted into the prompt.
+
+Because the underlying LLM is **stateless** (no persistent conversation memory inside the model), all context must be supplied on every call. NeuroDev therefore bundles the structured session data and the semantically retrieved snippets into the prompt that is sent to the Groq API. This approach keeps the LLM stateless while still giving it the rich, relevant context it needs to generate accurate, coherent responses."
+P09,stateless,What is cross-session recall?,Cross-session recall means information from one session can be retrieved in a later session.,"Cross‑session recall is the ability of a system—typically an AI or chatbot—to retain and retrieve information from one user session and use it in a later, separate session. In other words, it’s the system’s “memory” that persists across distinct interactions, allowing it to remember prior context, preferences, or data and apply that knowledge when the user returns."
+P09,neurodev,What is cross-session recall?,Cross-session recall means information from one session can be retrieved in a later session.,"**Cross‑session recall** is the ability of a system—typically a conversational AI or chatbot—to remember and retrieve information that was shared or learned in a previous user session and use it in a later session. In other words, the system “remembers” past interactions across separate visits or conversations.
+
+### Why it matters
+- **Personalization**: The bot can refer back to a user’s preferences, past questions, or earlier instructions, making interactions feel more natural and tailored.
+- **Continuity**: Users don’t have to repeat context every time they return, which improves efficiency and user experience.
+- **Contextual accuracy**: The model can disambiguate references that rely on earlier dialogue, leading to more accurate responses.
+
+### Typical implementation patterns
+| Layer | Purpose | Example |
+|-------|---------|---------|
+| **Short‑term (in‑memory)** | Holds the current conversation context while the user is actively chatting. | Redis, in‑process cache |
+| **Medium‑term (session‑level)** | Persists data for the duration of a user’s session (e.g., until logout or timeout). | Redis with a TTL, database table keyed by session ID |
+| **Long‑term (cross‑session)** | Stores data that should survive across sessions, often in a more durable store. | SQL/NoSQL database, object storage, or a dedicated memory service |
+
+In the NeuroDev architecture you mentioned, Redis is used for short‑term session data. For true cross‑session recall, you would need an additional persistent layer (e.g., a database or a specialized memory service) that can be queried when a new session starts.
+
+### How it’s used in practice
+1. **User says**: “I’m allergic to peanuts.”
+2. **System stores**: `{""user_id"": 123, ""allergy"": ""peanuts""}` in a persistent store.
+3. **Later session**: User asks, “Can I have a peanut butter sandwich?”  
+   The system retrieves the allergy info and responds appropriately.
+
+### Key considerations
+- **Privacy & security**: Sensitive data must be encrypted and access‑controlled.
+- **Data retention policies**: Decide how long to keep cross‑session data.
+- **Scalability**: The persistent store should handle many users and frequent reads/writes.
+- **Consistency**: Ensure that the data retrieved is up‑to‑date and reflects any changes made in previous sessions.
+
+In short, cross‑session recall turns a stateless chatbot into a more memory‑rich, personalized assistant by persisting and re‑using information across separate user interactions."
+P10,stateless,What is memory provenance?,Memory provenance records where stored information came from.,"**Memory provenance** is the record of where a piece of data in memory came from and how it has been transformed or used over time. It tracks the *origin* (e.g., which allocation, function, or input source produced the data) and the *lineage* (subsequent copies, modifications, or computations that derived new values from it). This provenance information is used for debugging, security auditing, data integrity checks, and reproducibility of computations."
+P10,neurodev,What is memory provenance?,Memory provenance records where stored information came from.,"**Memory provenance** is the record of *where*, *how*, and *by whom* data (or information) was created, transformed, and stored. In other words, it’s a metadata trail that tells you the lineage of a piece of data from its origin to its current state.
+
+### Why it matters
+
+| Context | Why provenance is useful |
+|---------|--------------------------|
+| **Data science / analytics** | Ensures reproducibility: you can trace a result back to the exact dataset, preprocessing steps, and code that produced it. |
+| **Regulatory compliance** | Demonstrates that data handling meets legal or industry standards (e.g., GDPR, HIPAA). |
+| **Debugging & auditing** | Helps locate the source of errors or inconsistencies by following the data’s path. |
+| **Machine learning** | Allows you to verify that training data was sourced ethically and that model inputs are traceable. |
+| **Distributed systems** | In systems like Redis or other in‑memory stores, provenance can help understand how session data was populated and modified. |
+
+### Typical components of a provenance record
+
+1. **Source** – The original data provider or system (e.g., a sensor, a database table, a user upload).
+2. **Transformation** – Any processing steps applied (e.g., cleaning, aggregation, feature extraction).
+3. **Destination** – Where the data is stored or used (e.g., a Redis cache, a file, a model input).
+4. **Timestamp** – When each step occurred.
+5. **Actor** – Who performed the step (human user, automated job, service).
+6. **Version / Identifier** – A unique ID or hash that ties the record to a specific data instance.
+
+### How it’s implemented
+
+- **Metadata tables**: Many data warehouses keep a separate table that logs each operation.
+- **Event streams**: Systems like Kafka can publish events that capture provenance as data moves.
+- **Embedded metadata**: Some formats (e.g., Parquet, Avro) allow storing provenance directly in the file.
+- **Provenance frameworks**: Tools such as Apache Atlas, Open Provenance Model (OPM), or W3C PROV provide standards and APIs for recording and querying provenance.
+
+### Example
+
+Suppose a user uploads a CSV file to a web app. The app:
+
+1. **Ingests** the file → provenance: `source = ""user upload"", actor = ""user123"", time = 2024‑11‑15T10:02:00Z`.
+2. **Validates** the schema → provenance: `transformation = ""schema validation"", actor = ""validation service""`.
+3. **Transforms** dates to ISO format → provenance: `transformation = ""date normalization""`.
+4. **Stores** the cleaned data in Redis for session use → provenance: `destination = ""Redis cache"", key = ""session:abc123""`.
+
+Later, if a data scientist queries the cache and finds an unexpected value, they can trace back through the provenance records to see exactly which upload, which transformation, and which user produced that value.
+
+---
+
+In short, **memory provenance** is the audit trail that tells you the life‑cycle of data in memory (or any storage medium), enabling traceability, reproducibility, and compliance."
+P11,stateless,What does keyword retrieval match?,Keyword retrieval can match literal terms in a query and stored memory.,"Keyword retrieval match is the process by which a search or retrieval system looks for and returns items that contain the keyword(s) specified in a query. It compares the query keyword(s) against the indexed terms in the database or corpus and selects records that include those terms (exactly, partially, or fuzzily, depending on the system’s matching rules)."
+P11,neurodev,What does keyword retrieval match?,Keyword retrieval can match literal terms in a query and stored memory.,"**Keyword retrieval** is a straightforward information‑retrieval technique that looks for *exact* or *literal* matches of words (keywords) between a user’s query and the stored content (documents, memory slots, or database entries).  
+
+### How it works
+1. **Tokenization** – Both the query and the stored text are split into tokens (words or terms).  
+2. **Normalization** – Tokens are often lower‑cased, stripped of punctuation, and sometimes stemmed or lemmatized to reduce inflectional variations.  
+3. **Matching** – The system checks whether any of the query tokens appear in the stored text.  
+4. **Scoring** – Matches can be scored simply by counting occurrences, using term frequency–inverse document frequency (TF‑IDF), or other weighting schemes.  
+5. **Retrieval** – The highest‑scoring documents or memory entries are returned as the answer.
+
+### Key characteristics
+- **Exactness** – It relies on literal term equality; synonyms, paraphrases, or semantic similarity are not considered unless explicitly added (e.g., via a synonym dictionary).  
+- **Speed** – Because it’s a simple lookup, it’s very fast, especially when backed by an inverted index or a fast in‑memory store like Redis.  
+- **Simplicity** – No complex language models or embeddings are required, making it easy to implement and debug.  
+- **Limitations** – It can miss relevant information if the user uses different wording, misspellings, or if the content uses synonyms. It also doesn’t capture context or intent beyond the presence of the keyword.
+
+### Typical use cases
+- Quick look‑ups in a knowledge base where the vocabulary is controlled.  
+- Session or conversation memory retrieval in chatbots, where the system needs to pull back a previously stored snippet that contains a specific keyword.  
+- Filtering or ranking results in search engines before applying more sophisticated semantic ranking.
+
+In short, **keyword retrieval matches literal terms** in the query against stored memory, returning items that contain those exact words (or their normalized forms)."
+P12,stateless,What does semantic retrieval aim to find?,Semantic retrieval aims to find meaning-related memories even when wording differs.,Semantic retrieval aims to find information that is **semantically relevant** to a query—documents or content that match the meaning or intent behind the query rather than just matching exact keywords.
+P12,neurodev,What does semantic retrieval aim to find?,Semantic retrieval aims to find meaning-related memories even when wording differs.,"Semantic retrieval is designed to locate **meaning‑related memories or information even when the exact wording or phrasing differs from the query**. In other words, instead of matching only exact keyword overlaps, it seeks concepts, intents, or semantic relationships that capture the underlying meaning behind a user’s request. This allows the system to retrieve relevant content even if the user’s wording is different from the stored representation."
+P13,stateless,What unit is used for latency?,Latency is measured in milliseconds for backend stages and end-to-end requests.,Latency is typically expressed in **milliseconds (ms)**.
+P13,neurodev,What unit is used for latency?,Latency is measured in milliseconds for backend stages and end-to-end requests.,"Latency is typically expressed in **milliseconds (ms)**. In the context of your system, you’re measuring latency for both individual backend stages and the overall end‑to‑end request flow in milliseconds. This unit gives fine‑grained timing that’s useful for performance monitoring and optimization."
+P14,stateless,What does Recall@k measure?,Recall at k measures whether the relevant memory appears within the first k results.,"Recall@k measures the fraction of all relevant items that appear in the top‑k results.  
+It is calculated as  
+
+\[
+\text{Recall@k} = \frac{\text{# of relevant items retrieved in the top }k}{\text{total # of relevant items}}
+\]
+
+So it tells you how many of the items you actually care about are captured within the first k predictions."
+P14,neurodev,What does Recall@k measure?,Recall at k measures whether the relevant memory appears within the first k results.,"**Recall@k** is a ranking‑evaluation metric that tells you how many of the *relevant* items you would have liked to see are actually present in the top‑k results returned by a system.
+
+---
+
+### Formal definition
+
+For a given query (or user, item, etc.):
+
+1. **Relevant set** \(R\) – all items that are truly relevant to the query.  
+2. **Retrieved set** \(A_k\) – the first \(k\) items the system returns.
+
+\[
+\text{Recall@k} = \frac{|R \cap A_k|}{|R|}
+\]
+
+- The numerator counts how many relevant items made it into the top‑k.  
+- The denominator is the total number of relevant items in the ground truth.
+
+The value ranges from 0 to 1 (or 0 % to 100 %). A higher Recall@k means the system is better at surfacing relevant items early in the ranking.
+
+---
+
+### Intuition
+
+- **Recall** measures *coverage*: “Did we retrieve the items you care about?”  
+- **@k** limits the evaluation to the first *k* results, reflecting a realistic user scenario where a user only looks at the top few items.
+
+So, **Recall@k** answers: *“Among all the items that should have appeared, how many are actually in the first k positions?”*
+
+---
+
+### Example
+
+Suppose a user’s relevant items are \(\{A, B, C, D\}\) (4 items).  
+A recommendation system returns the top‑5 list: \([E, A, F, B, G]\).
+
+- Relevant items in the top‑5: \(A\) and \(B\) → 2 items.  
+- Recall@5 = \(2 / 4 = 0.5\) (50 %).
+
+---
+
+### Relation to other metrics
+
+| Metric | Focus | Formula (simplified) |
+|--------|-------|----------------------|
+| **Precision@k** | How many of the top‑k are relevant | \(|R \cap A_k| / k\) |
+| **Recall@k** | How many relevant items are captured in top‑k | \(|R \cap A_k| / |R|\) |
+| **F1@k** | Harmonic mean of Precision@k and Recall@k | \(2 \times \frac{P \times R}{P + R}\) |
+
+Recall@k is especially useful when the set of relevant items is small compared to the total catalog, which is common in recommendation, search, and retrieval tasks.
+
+---
+
+### When to use it
+
+- **Search engines**: to gauge how many of the truly relevant documents appear in the first few results.  
+- **Recommendation systems**: to see how many of the items a user actually likes are shown early.  
+- **Information‑retrieval benchmarks**: often reported alongside Precision@k to give a fuller picture of performance.
+
+---
+
+**Bottom line:** Recall@k measures the fraction of all relevant items that appear within the first *k* positions of a ranked list. It tells you how well a system “recalls” what matters to the user, limited to the top portion of its output."
+P15,stateless,How is MRR calculated?,"Mean Reciprocal Rank averages the reciprocal rank of the correct result, using zero when absent.","**Monthly Recurring Revenue (MRR)** is the predictable, recurring revenue a business expects to receive each month from its subscription or recurring‑payment customers.
+
+**Basic formula**
+
+\[
+\text{MRR} = \sum_{\text{all active subscriptions}} \text{Monthly price of each subscription}
+\]
+
+or, if you have an Annual Recurring Revenue (ARR) figure:
+
+\[
+\text{MRR} = \frac{\text{ARR}}{12}
+\]
+
+**How to calculate it in practice**
+
+1. **List all active subscriptions** for the month.  
+2. **Determine each subscription’s monthly recurring charge** (include any add‑ons or usage that is billed on a monthly basis).  
+3. **Sum those charges**.  
+4. **Adjust for changes** that occurred during the month:  
+   * **New MRR** – add revenue from new customers.  
+   * **Expansion MRR** – add revenue from upgrades or add‑ons.  
+   * **Contraction MRR** – subtract revenue from downgrades.  
+   * **Churn MRR** – subtract revenue from cancellations.
+
+The resulting number is the MRR for that month."
+P15,neurodev,How is MRR calculated?,"Mean Reciprocal Rank averages the reciprocal rank of the correct result, using zero when absent.","**Monthly Recurring Revenue (MRR)** is the predictable, month‑to‑month revenue that a subscription‑based business earns from its customers.  
+It’s a core metric for SaaS, fintech, and any recurring‑revenue model because it lets you:
+
+* Forecast cash flow  
+* Measure growth or contraction  
+* Benchmark against peers  
+* Calculate LTV, CAC, and other health ratios  
+
+---
+
+## 1.  The basic formula
+
+\[
+\text{MRR} = \sum_{\text{all active subscriptions}} \text{Monthly price of that subscription}
+\]
+
+In other words, add up the monthly fee of every active customer for the current month.
+
+### Example
+
+| Customer | Plan | Monthly price |
+|----------|------|---------------|
+| A        | Basic | $20 |
+| B        | Pro   | $50 |
+| C        | Enterprise | $200 |
+
+\[
+\text{MRR} = 20 + 50 + 200 = \$270
+\]
+
+---
+
+## 2.  Breaking MRR into components
+
+To understand where the money is coming from (or going), most companies split MRR into four parts:
+
+| Component | What it represents | How to calculate |
+|-----------|--------------------|------------------|
+| **New MRR** | Revenue from customers who signed up during the month | Sum of monthly fees for all new customers that month |
+| **Expansion MRR** | Upsells, cross‑sell, or plan upgrades | Sum of the *increase* in monthly fee for existing customers |
+| **Contraction MRR** | Downgrades or reduced usage | Sum of the *decrease* in monthly fee for existing customers |
+| **Churned MRR** | Revenue lost from customers who cancel | Sum of monthly fees of customers who left during the month |
+
+**MRR Growth** for a month is then:
+
+\[
+\text{MRR Growth} = \text{New} + \text{Expansion} - \text{Contraction} - \text{Churn}
+\]
+
+---
+
+## 3.  Common variations
+
+| Variation | When it’s used | How it differs |
+|-----------|----------------|----------------|
+| **ARR (Annual Recurring Revenue)** | Long‑term planning | \(\text{ARR} = \text{MRR} \times 12\) |
+| **MRR per Customer** | Benchmarking | \(\text{MRR per Customer} = \frac{\text{MRR}}{\text{Active Customers}}\) |
+| **MRR by Product Line** | Product‑level insights | Sum MRR for each product or feature set |
+
+---
+
+## 4.  Practical steps to calculate MRR
+
+1. **Pull the data**  
+   * From your billing system (Stripe, Recurly, etc.) or your own database.  
+   * Include only *recurring* charges; one‑time fees are excluded.
+
+2. **Filter for the month**  
+   * Use the billing period that ends on the month‑end you’re reporting.
+
+3. **Sum the monthly amounts**  
+   * If a customer has multiple subscriptions, add each subscription’s monthly price.
+
+4. **Adjust for proration**  
+   * If a customer started mid‑month, prorate the fee to the number of days they were active.
+
+5. **Apply the component breakdown**  
+   * Compare the current month’s MRR to the previous month to identify new, expansion, contraction, and churn.
+
+---
+
+## 5.  Quick sanity check
+
+| Month | New | Expansion | Contraction | Churn | Net MRR |
+|-------|-----|-----------|-------------|-------|---------|
+| Jan   | 0   | 0         | 0           | 0     | $270    |
+| Feb   | 30  | 20        | 10          | 20    | $290    |
+
+*New + Expansion = 50*  
+*Contraction + Churn = 30*  
+*Net MRR = 270 + 50 – 30 = 290*  
+
+---
+
+### Bottom line
+
+**MRR = sum of all active monthly subscription fees**.  
+For deeper insight, break it into new, expansion, contraction, and churn components to see how your business is growing or shrinking."
+P16,stateless,What is HNSW used for?,HNSW is an approximate-nearest-neighbour index option for vector search.,"HNSW (Hierarchical Navigable Small World) is a data structure and algorithm used for **efficient approximate nearest‑neighbor search** in high‑dimensional spaces. It builds a multi‑level graph that allows fast, sub‑linear queries for finding points close to a query vector, making it popular in similarity search, recommendation systems, and large‑scale retrieval tasks."
+P16,neurodev,What is HNSW used for?,HNSW is an approximate-nearest-neighbour index option for vector search.,"**HNSW (Hierarchical Navigable Small World)** is a graph‑based data structure that is used to perform **approximate nearest‑neighbor (ANN) search** in high‑dimensional vector spaces.
+
+### How it works (high‑level)
+1. **Graph construction**  
+   - Each vector is a node in a graph.  
+   - Edges connect a node to its “nearest” neighbors, but the graph is *hierarchical*: there are multiple layers, with the top layer containing a sparse, coarse‑grained view of the data and lower layers becoming progressively denser.
+
+2. **Search**  
+   - A query vector starts at a random node in the top layer.  
+   - It moves down the layers, greedily jumping to neighbors that are closer to the query.  
+   - By the time it reaches the bottom layer, it has traversed a small number of nodes (often < 100) to find the nearest neighbors.
+
+3. **Approximation**  
+   - Because the graph is not exhaustive, the search is *approximate*: it trades a tiny loss in recall for a huge gain in speed and memory efficiency.
+
+### Typical use cases
+| Domain | Why HNSW is useful |
+|--------|--------------------|
+| **Vector databases** (e.g., Milvus, Pinecone, Weaviate) | Fast similarity search over millions of embeddings. |
+| **Recommendation systems** | Quickly find items similar to a user’s profile or a product embedding. |
+| **Image/video retrieval** | Retrieve visually similar media from large collections. |
+| **Natural language processing** | Find nearest word or sentence embeddings for semantic search or clustering. |
+| **Anomaly detection** | Identify outliers by measuring distance to nearest neighbors. |
+| **Search engines** | Rank documents by semantic similarity to a query. |
+
+### Why choose HNSW?
+- **Speed**: Search time grows logarithmically with the number of vectors.  
+- **Memory efficiency**: Stores only a few edges per node.  
+- **High recall**: Often > 90 % recall with very few visited nodes.  
+- **Easy to update**: Supports incremental insertion and deletion of vectors.  
+- **Widely supported**: Implementations exist in many libraries (FAISS, Annoy, Milvus, etc.) and languages.
+
+### Quick example (Python with `faiss`)
+```python
+import faiss
+import numpy as np
+
+# Assume `data` is a 2‑D numpy array of shape (N, D)
+d = data.shape[1]
+index = faiss.IndexHNSWFlat(d, 32)   # 32 is the number of neighbors per node
+index.add(data)                      # build the index
+
+# Query
+k = 5
+D, I = index.search(query_vector.reshape(1, -1), k)  # returns distances and indices
+```
+
+In short, **HNSW is a powerful, scalable index for approximate nearest‑neighbor search**, enabling fast similarity queries over large, high‑dimensional datasets."
+P17,stateless,What is IVFFlat?,IVFFlat is an approximate-nearest-neighbour index option supported by pgvector.,"**IVFFlat** is a type of index used in the Faiss library (Facebook AI Similarity Search) for approximate nearest‑neighbor search.
+
+- **IVF** stands for *Inverted File*. The dataset is first partitioned into a number of clusters (centroids) using k‑means. Each data point is assigned to its nearest centroid, and the index stores a list of points for each centroid.
+- **Flat** means that within each cluster the vectors are stored *exactly* (no compression or quantization). When a query is processed, Faiss first finds the nearest centroids, then scans all vectors in those centroids to compute exact distances.
+
+So, IVFFlat is an IVF index that keeps the raw vectors in each shard, trading off some memory for higher search accuracy compared to compressed IVF variants."
+P17,neurodev,What is IVFFlat?,IVFFlat is an approximate-nearest-neighbour index option supported by pgvector.,"**IVFFlat** is an *approximate nearest‑neighbour (ANN) index* type that is supported by the **pgvector** extension for PostgreSQL.  
+It is a variant of the classic *Inverted File* (IVF) index, but instead of using compressed or quantised vectors inside each shard, it stores the raw (flat) vectors.  
+
+### How it works
+
+| Step | What happens | Why it matters |
+|------|--------------|----------------|
+| **1. Partitioning (Inverted File)** | The vector space is divided into *k* clusters (often using k‑means). Each cluster gets an *inverted list* that holds the IDs of vectors belonging to that cluster. | Reduces the search space: only a few clusters are examined for a query. |
+| **2. Flat storage** | Within each inverted list, the vectors are stored *exactly* as they were inserted (no quantisation). | Keeps the distance calculations accurate; the “flat” part of the name. |
+| **3. Querying** | A query vector is first assigned to the nearest cluster(s). Then the search is performed only against the vectors in those clusters, using the exact distance metric (e.g., cosine, Euclidean). | Fast because you avoid scanning the whole table, yet still get high‑quality results. |
+
+### Why use IVFFlat?
+
+| Feature | Benefit |
+|---------|---------|
+| **Speed** | By limiting the search to a handful of clusters, query latency drops dramatically compared to a linear scan. |
+| **Accuracy** | Since the vectors inside each cluster are stored in full precision, the distance calculations are exact, giving results that are almost as good as a full scan. |
+| **Scalability** | Works well for millions of vectors; the index size grows roughly linearly with the number of vectors. |
+| **Flexibility** | Works with any distance metric supported by pgvector (cosine, dot‑product, Euclidean, etc.). |
+
+### Typical use‑case
+
+```sql
+-- Create a table with a vector column
+CREATE TABLE items (
+    id serial PRIMARY KEY,
+    embedding vector(384)   -- 384‑dimensional vector
+);
+
+-- Create an IVFFlat index on the embedding column
+CREATE INDEX ON items
+USING ivfflat (embedding)
+WITH (lists = 256);   -- number of clusters (tune for your data)
+
+-- Query for the 10 nearest neighbours of a given vector
+SELECT id, embedding <=> '[0.1, 0.2, ...]' AS distance
+FROM items
+ORDER BY embedding <=> '[0.1, 0.2, ...]'
+LIMIT 10;
+```
+
+- `lists = 256` tells the index to create 256 clusters; you can adjust this based on data size and desired speed/accuracy trade‑off.
+- The operator `<=>` is the distance function (e.g., cosine distance).
+
+### When to choose IVFFlat over other pgvector indexes
+
+| Index type | Use‑case |
+|------------|----------|
+| **`ivfflat`** | Large datasets where you need a good balance between speed and accuracy. |
+| **`hnsw`** | Very high‑dimensional data or when you need the best possible recall at the cost of a larger index. |
+| **`brute`** | Small tables or when you need exact results and can afford a full scan. |
+
+### Caveats
+
+- **Approximate**: It is still an ANN index; you might miss the true nearest neighbour if the query falls near a cluster boundary.  
+- **Maintenance**: Re‑building the index (e.g., after many inserts) can be expensive; consider periodic rebuilds or using `pgvector`’s `reindex` command.  
+- **Parameter tuning**: The number of lists (`lists`) and the choice of distance metric can significantly affect performance; benchmark with your data.
+
+---
+
+In short, **IVFFlat** is a fast, scalable ANN index for PostgreSQL that keeps vectors in full precision while using an inverted‑file partitioning scheme to cut down search time. It’s a popular choice when you need near‑real‑time similarity search on large vector collections."
+P18,stateless,Which areas should NeuroDev be evaluated on?,"NeuroDev evaluation compares retrieval, cross-session recall, answer quality, latency, and scalability.","NeuroDev should be evaluated on the following key areas:
+
+1. **Technical Architecture & Infrastructure** – scalability, reliability, and performance of the underlying systems.  
+2. **Model Accuracy & Robustness** – precision, recall, bias, and generalization across datasets.  
+3. **Data Quality & Governance** – completeness, consistency, provenance, and compliance with privacy regulations.  
+4. **User Experience & Interface Design** – usability, accessibility, and overall user satisfaction.  
+5. **Security & Privacy** – protection of sensitive data, encryption, and adherence to security standards.  
+6. **Ethical & Regulatory Compliance** – alignment with ethical guidelines, bias mitigation, and regulatory approvals.  
+7. **Maintainability & Extensibility** – code quality, documentation, and ease of adding new features or models.  
+8. **Cost & Resource Efficiency** – operational costs, resource utilization, and ROI.  
+9. **Deployment & Operational Readiness** – CI/CD pipelines, monitoring, and incident response capabilities.  
+10. **Stakeholder Impact & Value Delivery** – measurable benefits to end‑users, partners, and the broader community."
+P18,neurodev,Which areas should NeuroDev be evaluated on?,"NeuroDev evaluation compares retrieval, cross-session recall, answer quality, latency, and scalability.","**Key evaluation dimensions for NeuroDev**
+
+| Area | Why it matters for NeuroDev | Typical metrics / tests |
+|------|-----------------------------|------------------------|
+| **Retrieval effectiveness** | NeuroDev’s core value is to fetch the right information from its knowledge base. | Precision@k, Recall@k, Mean Reciprocal Rank (MRR), F1‑score on a held‑out query set. |
+| **Cross‑session recall** | The three‑layer memory architecture is designed to remember context across sessions. | Recall of previously‑mentioned entities or facts after a session gap; user‑study “memory‑consistency” scores. |
+| **Answer quality** | End‑to‑end user satisfaction hinges on how well the LLM produces coherent, accurate, and relevant responses. | Human‑rated relevance, factual correctness, coherence, and style; automated metrics like BLEU, ROUGE, or BERTScore. |
+| **Latency** | The system is required to report latency in milliseconds for each backend stage and overall request. | End‑to‑end latency, per‑stage latency (embedding, retrieval, LLM inference), percentile curves (p50, p95, p99). |
+| **Scalability / throughput** | The architecture must support many concurrent users without degradation. | Requests per second (RPS) under load, CPU/GPU utilization, memory footprint, and cost per request. |
+| **Resource efficiency** | Using Redis and Groq implies a focus on cost‑effective inference. | Cost per inference, memory usage per session, network bandwidth consumption. |
+| **Robustness / fault tolerance** | Stateless baseline and Redis caching should handle failures gracefully. | Failure‑mode tests (e.g., Redis outage, Groq API latency spikes), recovery time, and data consistency checks. |
+| **Security & privacy** | Session data is stored in Redis; user data must be protected. | Encryption at rest/in‑transit, access control audit logs, compliance checks (GDPR, CCPA). |
+| **User experience / usability** | Ultimately, NeuroDev is judged by how users feel about it. | User satisfaction surveys, task completion rates, time‑to‑answer, and qualitative feedback. |
+
+### How these map to the project decisions
+
+1. **Redis for short‑term session storage** → evaluate *latency*, *scalability*, and *fault tolerance* of the caching layer.  
+2. **Three‑layer memory architecture** → focus on *cross‑session recall* and *retrieval effectiveness*.  
+3. **Stateless LLM baseline** → test *latency* and *resource efficiency* when no persistent memory is used.  
+4. **Latency measured in milliseconds** → ensure the evaluation framework captures per‑stage ms metrics.  
+5. **Groq API** → assess *cost per inference*, *throughput*, and *latency* specific to the Groq integration.
+
+By systematically measuring these dimensions, you can confirm that NeuroDev meets its design goals and identify any trade‑offs that need to be addressed."
+P19,stateless,What is the stateless LLM baseline?,A stateless LLM baseline answers without access to persistent conversation memory.,"**Stateless LLM baseline**  
+A stateless LLM baseline is a simple, “one‑shot” evaluation setup in which a language model is queried without any persistent state or memory between turns. In practice this means:
+
+1. **No internal memory** – The model does not keep track of past interactions; each request is processed independently.  
+2. **Prompt‑only context** – If context is needed, it is supplied explicitly in the prompt (e.g., the entire conversation history or a short excerpt).  
+3. **No external state management** – There is no separate state‑storage layer, cache, or memory‑augmented module that feeds the model additional information beyond the prompt.
+
+This baseline is used to gauge the performance of more sophisticated, stateful or memory‑augmented systems. It represents the “naïve” or “pure” LLM behavior,"
+P19,neurodev,What is the stateless LLM baseline?,A stateless LLM baseline answers without access to persistent conversation memory.,"A **stateless LLM baseline** is a reference implementation of a language‑model (LLM) that treats every request as an isolated, independent interaction. In this setup:
+
+1. **No persistent conversation memory**  
+   - The model does not store or retrieve any prior user messages, system prompts, or context between turns.  
+   - Each API call is self‑contained; the prompt you send is the only information the model uses to generate a response.
+
+2. **Baseline for comparison**  
+   - Because it has no memory, it provides a clean, reproducible benchmark for measuring raw model performance (e.g., latency, throughput, token‑cost) without the confounding effects of context‑management logic.  
+   - It’s useful for spotting regressions or improvements in the underlying model or infrastructure.
+
+3. **Typical use cases**  
+   - **Performance testing**: Measure latency in milliseconds for a single request, as the project’s decision to log latency in ms suggests.  
+   - **Feature isolation**: Evaluate how a new model or API endpoint behaves without the added complexity of session handling.  
+   - **Security & privacy**: Since no data is stored, the risk of leaking user context is minimized.
+
+4. **Contrast with a stateful approach**  
+   - A stateful LLM keeps a conversation history (often in Redis or another short‑term store) and feeds that history back into each prompt.  
+   - The stateless baseline deliberately omits this step, so it cannot maintain context across turns, making it less suitable for long‑form or context‑heavy interactions but simpler to deploy and debug.
+
+In short, the stateless LLM baseline is a minimal, context‑free reference point that lets you evaluate the core model’s capabilities and performance without any session or memory overhead."
+P20,stateless,What dimensions do raters score?,"Answer quality is judged by human raters for relevance, correctness, and avoiding repeated questions.",Could you let me know which specific rating system or context you’re referring to? That will help
+P20,neurodev,What dimensions do raters score?,"Answer quality is judged by human raters for relevance, correctness, and avoiding repeated questions.","Human raters evaluate answer quality along **three key dimensions**:
+
+| Dimension | What it measures | Why it matters |
+|-----------|------------------|----------------|
+| **Relevance** | How well the answer addresses the user’s question or intent. | Ensures the response is on-topic and useful. |
+| **Correctness** | Accuracy of the information provided. | Guarantees factual reliability and trustworthiness. |
+| **Avoiding Repeated Questions** | Whether the answer introduces new, redundant, or repetitive content. | Keeps the conversation concise and prevents unnecessary repetition. |
+
+These three criteria are used to judge the overall quality of a response, balancing usefulness, factual integrity, and conversational flow."

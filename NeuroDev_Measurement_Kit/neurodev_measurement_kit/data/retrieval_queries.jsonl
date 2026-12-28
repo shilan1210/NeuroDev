@@ -1,0 +1,50 @@
+{"query_id": "ND001-KW", "query_type": "same_word", "query": "What memory architecture does NeuroDev use?", "expected_memory_id": "ND001-V01"}
+{"query_id": "ND001-PAR", "query_type": "paraphrase", "query": "How is NeuroDev's memory system divided?", "expected_memory_id": "ND001-V01"}
+{"query_id": "ND002-KW", "query_type": "same_word", "query": "What does Redis store?", "expected_memory_id": "ND002-V01"}
+{"query_id": "ND002-PAR", "query_type": "paraphrase", "query": "Which component keeps temporary conversation context?", "expected_memory_id": "ND002-V01"}
+{"query_id": "ND003-KW", "query_type": "same_word", "query": "What does PostgreSQL store?", "expected_memory_id": "ND003-V01"}
+{"query_id": "ND003-PAR", "query_type": "paraphrase", "query": "Where does NeuroDev keep persistent structured project knowledge?", "expected_memory_id": "ND003-V01"}
+{"query_id": "ND004-KW", "query_type": "same_word", "query": "What is pgvector used for?", "expected_memory_id": "ND004-V01"}
+{"query_id": "ND004-PAR", "query_type": "paraphrase", "query": "How does NeuroDev find semantically similar memories?", "expected_memory_id": "ND004-V01"}
+{"query_id": "ND005-KW", "query_type": "same_word", "query": "Which embedding model does NeuroDev use?", "expected_memory_id": "ND005-V01"}
+{"query_id": "ND005-PAR", "query_type": "paraphrase", "query": "What model converts NeuroDev memories into vectors?", "expected_memory_id": "ND005-V01"}
+{"query_id": "ND006-KW", "query_type": "same_word", "query": "How is BGE-M3 accessed?", "expected_memory_id": "ND006-V01"}
+{"query_id": "ND006-PAR", "query_type": "paraphrase", "query": "Which external service provides the embedding API?", "expected_memory_id": "ND006-V01"}
+{"query_id": "ND007-KW", "query_type": "same_word", "query": "Which LLM API does NeuroDev use?", "expected_memory_id": "ND007-V01"}
+{"query_id": "ND007-PAR", "query_type": "paraphrase", "query": "What service is used to generate the chatbot's responses?", "expected_memory_id": "ND007-V01"}
+{"query_id": "ND008-KW", "query_type": "same_word", "query": "How does NeuroDev provide context to the LLM?", "expected_memory_id": "ND008-V01"}
+{"query_id": "ND008-PAR", "query_type": "paraphrase", "query": "How are stored memories used when generating an answer?", "expected_memory_id": "ND008-V01"}
+{"query_id": "ND009-KW", "query_type": "same_word", "query": "What is cross-session recall?", "expected_memory_id": "ND009-V01"}
+{"query_id": "ND009-PAR", "query_type": "paraphrase", "query": "How can NeuroDev remember something after a new chat starts?", "expected_memory_id": "ND009-V01"}
+{"query_id": "ND010-KW", "query_type": "same_word", "query": "What is memory provenance?", "expected_memory_id": "ND010-V01"}
+{"query_id": "ND010-PAR", "query_type": "paraphrase", "query": "How can the origin of a stored fact be tracked?", "expected_memory_id": "ND010-V01"}
+{"query_id": "ND011-KW", "query_type": "same_word", "query": "What does keyword retrieval match?", "expected_memory_id": "ND011-V01"}
+{"query_id": "ND011-PAR", "query_type": "paraphrase", "query": "How does a basic text search find a memory?", "expected_memory_id": "ND011-V01"}
+{"query_id": "ND012-KW", "query_type": "same_word", "query": "What does semantic retrieval aim to find?", "expected_memory_id": "ND012-V01"}
+{"query_id": "ND012-PAR", "query_type": "paraphrase", "query": "How can retrieval work when the user paraphrases a fact?", "expected_memory_id": "ND012-V01"}
+{"query_id": "ND013-KW", "query_type": "same_word", "query": "What unit is used for latency?", "expected_memory_id": "ND013-V01"}
+{"query_id": "ND013-PAR", "query_type": "paraphrase", "query": "How should response and component timings be recorded?", "expected_memory_id": "ND013-V01"}
+{"query_id": "ND014-KW", "query_type": "same_word", "query": "What does Recall@k measure?", "expected_memory_id": "ND014-V01"}
+{"query_id": "ND014-PAR", "query_type": "paraphrase", "query": "How do we evaluate whether the correct memory is in the top results?", "expected_memory_id": "ND014-V01"}
+{"query_id": "ND015-KW", "query_type": "same_word", "query": "How is MRR calculated?", "expected_memory_id": "ND015-V01"}
+{"query_id": "ND015-PAR", "query_type": "paraphrase", "query": "What ranking metric rewards finding the correct memory near the top?", "expected_memory_id": "ND015-V01"}
+{"query_id": "ND016-KW", "query_type": "same_word", "query": "What is HNSW used for?", "expected_memory_id": "ND016-V01"}
+{"query_id": "ND016-PAR", "query_type": "paraphrase", "query": "Which index can accelerate approximate vector nearest-neighbour search?", "expected_memory_id": "ND016-V01"}
+{"query_id": "ND017-KW", "query_type": "same_word", "query": "What is IVFFlat?", "expected_memory_id": "ND017-V01"}
+{"query_id": "ND017-PAR", "query_type": "paraphrase", "query": "Which pgvector index uses inverted lists?", "expected_memory_id": "ND017-V01"}
+{"query_id": "ND018-KW", "query_type": "same_word", "query": "Which areas should NeuroDev be evaluated on?", "expected_memory_id": "ND018-V01"}
+{"query_id": "ND018-PAR", "query_type": "paraphrase", "query": "What are the five main measurement experiments?", "expected_memory_id": "ND018-V01"}
+{"query_id": "ND019-KW", "query_type": "same_word", "query": "What is the stateless LLM baseline?", "expected_memory_id": "ND019-V01"}
+{"query_id": "ND019-PAR", "query_type": "paraphrase", "query": "How is the no-memory chatbot comparison configured?", "expected_memory_id": "ND019-V01"}
+{"query_id": "ND020-KW", "query_type": "same_word", "query": "What dimensions do raters score?", "expected_memory_id": "ND020-V01"}
+{"query_id": "ND020-PAR", "query_type": "paraphrase", "query": "How should human evaluators assess answer quality?", "expected_memory_id": "ND020-V01"}
+{"query_id": "ND001-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about architecture in NeuroDev.", "expected_memory_id": "ND001-V01"}
+{"query_id": "ND002-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about redis in NeuroDev.", "expected_memory_id": "ND002-V01"}
+{"query_id": "ND003-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about postgres in NeuroDev.", "expected_memory_id": "ND003-V01"}
+{"query_id": "ND004-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about pgvector in NeuroDev.", "expected_memory_id": "ND004-V01"}
+{"query_id": "ND005-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about embedding in NeuroDev.", "expected_memory_id": "ND005-V01"}
+{"query_id": "ND006-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about replicate in NeuroDev.", "expected_memory_id": "ND006-V01"}
+{"query_id": "ND007-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about llm in NeuroDev.", "expected_memory_id": "ND007-V01"}
+{"query_id": "ND008-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about retrieval in NeuroDev.", "expected_memory_id": "ND008-V01"}
+{"query_id": "ND009-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about session in NeuroDev.", "expected_memory_id": "ND009-V01"}
+{"query_id": "ND010-ALT", "query_type": "paraphrase", "query": "Tell me the important stored detail about provenance in NeuroDev.", "expected_memory_id": "ND010-V01"}
