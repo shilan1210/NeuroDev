@@ -16,5 +16,5 @@ __pycache__/
 memory.py.backup
 memory.py.bak
 tests/
-database/
+
 NeuroDev_Measurement_Kit/

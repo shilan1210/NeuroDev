@@ -1,7 +1,11 @@
+
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+import uuid
+from pathlib import Path
+
 import psycopg
+from fastapi import FastAPI, HTTPException
 
 from app.config import settings
 from app.memory import memory_service
@@ -19,6 +23,38 @@ from app.models import (
 from app.workflow import neurodev_workflow
 
 
+# ============================================================
+# APPLICATION
+# ============================================================
+
+def initialize_database() -> None:
+    """
+    Initialize PostgreSQL using the canonical database schema.
+    Existing tables and data are preserved.
+    """
+
+    schema_path = (
+        Path(__file__).resolve().parent.parent
+        / "database"
+        / "schema.sql"
+    )
+
+    if not schema_path.is_file():
+        raise FileNotFoundError(
+            f"Database schema file not found: {schema_path}"
+        )
+
+    schema_sql = schema_path.read_text(encoding="utf-8")
+
+    with psycopg.connect(settings.POSTGRES_URL) as conn:
+        with conn.cursor() as cursor:
+            # Execute the existing schema, including pgvector
+            # extension, tables, foreign keys and indexes.
+            cursor.execute(schema_sql, prepare=False)
+
+        conn.commit()
+
+
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
@@ -26,9 +62,16 @@ app = FastAPI(
 )
 
 
-# -------------------------------------------------------------------
-# Health
-# -------------------------------------------------------------------
+@app.on_event("startup")
+def startup_database_initialization() -> None:
+    """Initialize the database before accepting API requests."""
+
+    initialize_database()
+
+
+# ============================================================
+# HEALTH
+# ============================================================
 
 @app.get("/health", response_model=HealthResponse)
 def health_check() -> HealthResponse:
@@ -46,7 +89,9 @@ def health_check() -> HealthResponse:
         with psycopg.connect(settings.POSTGRES_URL) as conn:
             with conn.cursor() as cursor:
                 cursor.execute("SELECT 1")
+
         dependencies["postgresql"] = "connected"
+
     except Exception:
         dependencies["postgresql"] = "disconnected"
 
@@ -58,21 +103,20 @@ def health_check() -> HealthResponse:
     )
 
 
-# -------------------------------------------------------------------
-# Chat
-# -------------------------------------------------------------------
+# ============================================================
+# CHAT
+# ============================================================
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     """
-    Start a new NeuroDev conversation.
+    Start a NeuroDev conversation.
 
-    The session_id is also used as the LangGraph thread ID so that
-    a paused decision conflict can later be resumed using /decision.
+    The session_id is also used as the LangGraph thread ID.
     """
 
     try:
-        # Save the user's message in short-term memory.
+        # Save user's message.
         memory_service.save_session_message(
             session_id=request.session_id,
             role="user",
@@ -101,7 +145,7 @@ def chat(request: ChatRequest) -> ChatResponse:
             "I could not generate a response.",
         )
 
-        # Save assistant response in short-term memory.
+        # Save assistant response.
         memory_service.save_session_message(
             session_id=request.session_id,
             role="assistant",
@@ -138,17 +182,17 @@ def chat(request: ChatRequest) -> ChatResponse:
         ) from exc
 
 
-# -------------------------------------------------------------------
-# Decision resolution
-# -------------------------------------------------------------------
+# ============================================================
+# DECISION RESOLUTION
+# ============================================================
 
 @app.post("/decision", response_model=DecisionResponse)
 def resolve_decision(
     request: DecisionRequest,
 ) -> DecisionResponse:
     """
-    Resume a paused LangGraph workflow after the developer
-    resolves a decision conflict.
+    Resume a paused LangGraph workflow after
+    the developer resolves a decision conflict.
     """
 
     config = {
@@ -158,7 +202,6 @@ def resolve_decision(
     }
 
     try:
-        # Resume the interrupted human node.
         result = neurodev_workflow.invoke(
             {
                 "decision": request.decision,
@@ -183,7 +226,7 @@ def resolve_decision(
             f"Decision resolved: {final_decision}",
         )
 
-        # Store the final assistant response in short-term memory.
+        # Store assistant response.
         memory_service.save_session_message(
             session_id=request.session_id,
             role="assistant",
@@ -208,9 +251,9 @@ def resolve_decision(
         ) from exc
 
 
-# -------------------------------------------------------------------
-# Memory
-# -------------------------------------------------------------------
+# ============================================================
+# MEMORY
+# ============================================================
 
 @app.post("/memory", response_model=MemoryResponse)
 def save_memory(request: MemoryRequest) -> MemoryResponse:
@@ -243,17 +286,17 @@ def save_memory(request: MemoryRequest) -> MemoryResponse:
         ) from exc
 
 
-# -------------------------------------------------------------------
-# Project
-# -------------------------------------------------------------------
+# ============================================================
+# PROJECT
+# ============================================================
 
 @app.post("/projects", response_model=ProjectResponse)
 def create_project(
     request: ProjectCreateRequest,
 ) -> ProjectResponse:
-    import uuid
+    """Create a new project in PostgreSQL."""
 
-    project_id = str(uuid.uuid4())
+    project_id = uuid.uuid4()
 
     try:
         with psycopg.connect(settings.POSTGRES_URL) as conn:
@@ -273,10 +316,11 @@ def create_project(
                         request.description,
                     ),
                 )
+
             conn.commit()
 
         return ProjectResponse(
-            project_id=project_id,
+            project_id=str(project_id),
             name=request.name,
             description=request.description,
         )
@@ -288,9 +332,9 @@ def create_project(
         ) from exc
 
 
-# -------------------------------------------------------------------
-# Root
-# -------------------------------------------------------------------
+# ============================================================
+# ROOT
+# ============================================================
 
 @app.get("/")
 def root() -> dict[str, str]:
