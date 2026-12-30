@@ -321,7 +321,24 @@ class MemoryService:
         Generate BGE-M3 embedding and store the memory
         in PostgreSQL/pgvector.
         """
+        with psycopg.connect(self.postgres_url) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id
+                    FROM memories
+                    WHERE project_id = %s
+                      AND content = %s
+                      AND memory_type = %s
+                    LIMIT 1
+                    """,
+                    (project_id, content, memory_type),
+                )
+                existing = cursor.fetchone()
 
+        if existing:
+            return str(existing[0])
+        
         memory_id = str(uuid.uuid4())
 
         embedding = self.generate_embedding(content)
@@ -487,3 +504,4 @@ class MemoryService:
 # ============================================================
 
 memory_service = MemoryService()
+
