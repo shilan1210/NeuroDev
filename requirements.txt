@@ -9,9 +9,16 @@ pydantic
 pydantic-settings
 
 redis
-psycopg[binary]
+psycopg[binary,pool]
 pgvector
-
+langgraph-checkpoint-postgres
 
 python-dotenv
 pytest
+ddgs
+
+python-multipart
+Pillow
+httpx
+
+pypdf>=5.0.0,<8.0.0

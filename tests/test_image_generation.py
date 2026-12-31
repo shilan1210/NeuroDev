@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
-from replicate.exceptions import ReplicateError
+
 
 from app.agents import decision_extraction_agent, response_agent, retrieval_agent
 from app.config import settings
@@ -13,8 +13,16 @@ from app.image_generation import (
     is_image_generation_request,
     is_safe_image_prompt,
 )
-from app.main import app, require_account
+from app.main import app
+import base64
+from io import BytesIO
+from PIL import Image
 
+def make_test_image_base64():
+    image = Image.new("RGB", (32, 32), color="blue")
+    buffer = BytesIO()
+    image.save(buffer, format="PNG")
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 client = TestClient(app)
 WEBP_DATA = b"RIFF\x10\x00\x00\x00WEBPfake-image-data"
@@ -94,40 +102,117 @@ def test_generate_image_reports_empty_provider_output():
         generate_image("Generate an image of a red fox.")
 
 
+def test_generate_image_saves_one_safe_webp_and_returns_stable_app_url(
+    tmp_path,
+):
+    encoded_image = make_test_image_base64()
+
+    response = MagicMock()
+    response.is_success = True
+    response.json.return_value = {
+        "success": True,
+        "result": {"image": encoded_image},
+    }
+
+    with (
+        patch("app.image_generation.settings.CLOUDFLARE_ACCOUNT_ID", "test-account"),
+        patch("app.image_generation.settings.CLOUDFLARE_API_TOKEN", "test-token"),
+        patch("app.image_generation.httpx.post", return_value=response) as post,
+        patch(
+            "app.image_generation.generated_image_directory",
+            return_value=tmp_path,
+        ),
+    ):
+        image_url = generate_image("Create an image of a blue mountain.")
+
+    assert image_url.startswith("/generated-images/")
+    assert image_url.endswith(".webp")
+
+    image_id = image_url.rsplit("/", 1)[-1].removesuffix(".webp")
+    saved_path = tmp_path / f"{image_id}.webp"
+
+    assert saved_path.is_file()
+
+    with Image.open(saved_path) as saved_image:
+        assert saved_image.format == "WEBP"
+
+    post.assert_called_once()
+
+    request = post.call_args
+    assert "test-account" in request.args[0]
+    assert request.kwargs["headers"]["Authorization"] == "Bearer test-token"
+    assert request.kwargs["json"]["steps"] == 4
+
+
+def test_generate_image_rejects_code_like_prompt_before_provider_call():
+    with patch("app.image_generation.httpx.post") as post:
+        with pytest.raises(ImageGenerationUnavailable):
+            generate_image("Generate an image containing import os and open files")
+
+    post.assert_not_called()
+
+
+def test_generate_image_reports_empty_provider_output():
+    response = MagicMock()
+    response.is_success = True
+    response.json.return_value = {
+        "success": True,
+        "result": {},
+    }
+
+    with (
+        patch("app.image_generation.settings.CLOUDFLARE_ACCOUNT_ID", "test-account"),
+        patch("app.image_generation.settings.CLOUDFLARE_API_TOKEN", "test-token"),
+        patch("app.image_generation.httpx.post", return_value=response),
+    ):
+        with pytest.raises(
+            ImageGenerationUnavailable,
+            match="returned no image",
+        ):
+            generate_image("Create a picture of a mountain.")
+
+
 @pytest.mark.parametrize(
-    ("status", "message"),
+    ("status_code", "expected_message"),
     [
-        (401, "Replicate rejected the API token"),
-        (402, "billing or credit issue"),
+        (401, "API token"),
+        (402, "billing or usage-limit"),
         (429, "rate-limiting"),
     ],
 )
-def test_generate_image_reports_actionable_replicate_errors(status, message):
-    provider = MagicMock()
-    provider.run.side_effect = ReplicateError(status=status)
+def test_generate_image_reports_actionable_cloudflare_errors(
+    status_code,
+    expected_message,
+):
+    response = MagicMock()
+    response.is_success = False
+    response.status_code = status_code
+    response.text = "Mock provider error"
+
     with (
-        patch.object(settings, "REPLICATE_API_TOKEN", "test-token"),
-        patch("app.image_generation.replicate.Client", return_value=provider),
-        pytest.raises(ImageGenerationUnavailable, match=message),
+        patch("app.image_generation.settings.CLOUDFLARE_ACCOUNT_ID", "test-account"),
+        patch("app.image_generation.settings.CLOUDFLARE_API_TOKEN", "test-token"),
+        patch("app.image_generation.httpx.post", return_value=response),
     ):
-        generate_image("Generate an image of a red fox.")
+        with pytest.raises(
+            ImageGenerationUnavailable,
+            match=expected_message,
+        ):
+            generate_image("Create a picture of a mountain.")
 
 
-def test_retrieval_agent_skips_web_search_for_image_generation():
-    with (
-        patch("app.agents.memory_service.retrieve_relevant_memory") as retrieve_memory,
-        patch("app.agents.search_web") as search,
-    ):
-        state = retrieval_agent({
-            "question": "Can you generate an image of a red fox?",
-            "session_id": "image-generation-test",
-            "project_id": "project-test",
-        })
+def test_retrieval_agent_skips_memory_for_image_generation():
+    state = {
+        "question": "Create an image of a futuristic city.",
+        "session_id": "image-test-session",
+    }
 
-    search.assert_not_called()
-    retrieve_memory.assert_not_called()
-    assert state["web_sources"] == []
-    assert state["web_images"] == []
+    with patch("app.agents.memory_service") as memory:
+        result = retrieval_agent(state)
+
+    memory.retrieve_relevant_memory.assert_not_called()
+    assert result.get("retrieved_memories", []) == []
+    assert result.get("retrieved_decisions", []) == []
 
 
 def test_image_generation_skips_decision_extraction():
@@ -193,12 +278,14 @@ def test_chat_surfaces_image_provider_failures():
     workflow.invoke.side_effect = ImageGenerationUnavailable(
         "Image generation is temporarily unavailable. Please try again."
     )
+
     with (
-        patch.dict(
-            app.dependency_overrides,
-            {require_account: lambda: {"id": "test", "name": "Test", "email": "test@example.com"}},
+        patch.object(
+            app.state,
+            "neurodev_workflow",
+            workflow,
+            create=True,
         ),
-        patch("app.main.neurodev_workflow", workflow),
         patch("app.main.memory_service.save_session_message"),
     ):
         response = client.post(

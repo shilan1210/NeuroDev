@@ -47,6 +47,25 @@ class Settings(BaseSettings):
     MAX_RETRIEVAL_RESULTS: int = 5
     CONFIDENCE_THRESHOLD: float = 0.70
 
+    # --------------------------------------------------
+    # Authentication
+    # --------------------------------------------------
+    AUTH_VERIFICATION_MINUTES: int = 15
+    AUTH_VERIFICATION_MAX_ATTEMPTS: int = 5
+    AUTH_SESSION_DAYS: int = 30
+
+    # --------------------------------------------------
+    # Email - SMTP
+    # --------------------------------------------------
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_USE_SSL: bool = False
+    SMTP_STARTTLS: bool = True
+    NEURODEV_ADMIN_EMAIL: str = ""
+    
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.config import settings
@@ -10,16 +11,14 @@ class ReasoningService:
     Core decision-reasoning engine for NeuroDev.
 
     Responsibilities:
-    - Compare new decisions with historical decisions
-    - Detect contradictions
-    - Classify the conflict
-    - Calculate confidence
-    - Prepare a human-in-the-loop decision
+    - Compare new decisions with historical decisions.
+    - Detect direct contradictions.
+    - Identify potential conflicts.
+    - Classify conflicts.
+    - Calculate confidence.
+    - Determine whether human intervention is required.
+    - Build decision context for downstream agents.
     """
-
-    # ======================================================
-    # Decision Comparison
-    # ======================================================
 
     def compare_decisions(
         self,
@@ -28,13 +27,6 @@ class ReasoningService:
         previous_decision: str,
         previous_reason: str,
     ) -> dict[str, Any]:
-        """
-        Compare a new technical decision with a previous one.
-
-        This method intentionally provides the deterministic
-        reasoning layer. The LLM can later be used by the
-        Reasoning Agent for deeper semantic analysis.
-        """
 
         new_text = self._normalize(
             f"{new_decision} {new_reason}"
@@ -49,6 +41,7 @@ class ReasoningService:
                 "conflict_detected": False,
                 "conflict_type": "insufficient_information",
                 "similarity": 0.0,
+                "same_decision": False,
             }
 
         similarity = self._text_similarity(
@@ -62,48 +55,54 @@ class ReasoningService:
         )
 
         if same_decision:
-            conflict = False
+            conflict_detected = False
             conflict_type = "consistent"
+
         elif self._contains_contradiction(
             new_decision,
             previous_decision,
+            new_reason,
+            previous_reason,
         ):
-            conflict = True
+            conflict_detected = True
             conflict_type = "direct_contradiction"
+
         elif similarity >= 0.25:
-            conflict = True
+            conflict_detected = True
             conflict_type = "potential_conflict"
+
         else:
-            conflict = False
+            conflict_detected = False
             conflict_type = "unrelated"
 
         return {
-            "conflict_detected": conflict,
+            "conflict_detected": conflict_detected,
             "conflict_type": conflict_type,
             "similarity": round(similarity, 3),
             "same_decision": same_decision,
         }
 
-    # ======================================================
+    # ============================================================
     # Contradiction Detection
-    # ======================================================
+    # ============================================================
+
 
     def _contains_contradiction(
         self,
         new_decision: str,
         previous_decision: str,
+        new_reason: str = "",
+        previous_reason: str = "",
     ) -> bool:
-        """
-        Detect obvious opposing decisions.
 
-        This is a lightweight first-pass detector.
-        The LLM-based Reasoning Agent will perform deeper
-        semantic contradiction analysis later.
-        """
+        new = self._normalize(
+            f"{new_decision} {new_reason}"
+        )
+        old = self._normalize(
+            f"{previous_decision} {previous_reason}"
+        )
 
-        new = self._normalize(new_decision)
-        old = self._normalize(previous_decision)
-
+        # Match opposing actions as complete words.
         contradiction_pairs = [
             ("use", "avoid"),
             ("enable", "disable"),
@@ -112,84 +111,204 @@ class ReasoningService:
             ("keep", "remove"),
             ("replace", "keep"),
             ("switch", "keep"),
-            ("postgresql", "mongodb"),
-            ("mongodb", "postgresql"),
-            ("redis", "memcached"),
-            ("rest", "graphql"),
-            ("graphql", "rest"),
         ]
 
         for first, second in contradiction_pairs:
-            if first in new and second in old:
+            first_in_new = re.search(rf"\b{first}\b", new)
+            second_in_new = re.search(rf"\b{second}\b", new)
+            first_in_old = re.search(rf"\b{first}\b", old)
+            second_in_old = re.search(rf"\b{second}\b", old)
+
+            if (
+                first_in_new and second_in_old
+            ) or (
+                second_in_new and first_in_old
+            ):
                 return True
 
-            if second in new and first in old:
+        # Normalize technology aliases.
+        aliases = {
+            "postgres": "postgresql",
+        }
+
+        def canonicalize(text: str) -> str:
+            for alias, canonical in aliases.items():
+                text = re.sub(
+                    rf"\b{alias}\b",
+                    canonical,
+                    text,
+                )
+            return text
+
+        new = canonicalize(new)
+        old = canonicalize(old)
+        # Detect different technologies serving the same purpose.
+        use_pattern = (
+            r"\buse\s+"
+            r"(postgresql|redis|mongodb|mysql|sqlite|memcached)\b"
+        )
+
+        new_use = re.search(use_pattern, new)
+        old_use = re.search(use_pattern, old)
+
+        purpose_words = {
+            "storage",
+            "database",
+            "memory",
+            "cache",
+            "sessions",
+            "session",
+            "persistence",
+            "persistent",
+        }
+
+        new_purposes = set(new.split()) & purpose_words
+        old_purposes = set(old.split()) & purpose_words
+
+        if (
+            new_use
+            and old_use
+            and new_use.group(1) != old_use.group(1)
+            and new_purposes.intersection(old_purposes)
+        ):
+            return True
+
+        # Detect explicit replacement of a previously primary database.
+        replacement = re.search(
+            r"\b(?:replace|replacing|replaced|switch|switching|"
+            r"migrate|migrating)\s+"
+            r"(postgresql|redis|mongodb|mysql|sqlite|memcached)\s+"
+            r"(?:with|by|to)\s+"
+            r"(postgresql|redis|mongodb|mysql|sqlite|memcached)\b",
+            new,
+        )
+
+        primary_storage_pattern = (
+            r"\bprimary\b.{0,40}\b"
+            r"(?:persistent|long.term|memory|database|storage|store)\b"
+            r"|\b(?:persistent|long.term)\b.{0,40}\b"
+            r"(?:primary|memory|database|storage|store)\b"
+        )
+
+        if replacement:
+            old_technology, new_technology = replacement.groups()
+
+            if (
+                old_technology != new_technology
+                and re.search(
+                    rf"\b{re.escape(old_technology)}\b",
+                    old,
+                )
+                and re.search(primary_storage_pattern, old)
+            ):
                 return True
 
-        return False
+        # Compare technologies assigned to the same storage role.
+        technologies = (
+            "postgresql",
+            "redis",
+            "mongodb",
+            "mysql",
+            "sqlite",
+            "memcached",
+        )
+        roles = (
+            "primary persistent memory store",
+            "primary persistent memory database",
+            "primary persistent database",
+            "primary database",
+            "primary storage",
+            "persistent memory store",
+            "persistent memory database",
+            "long term memory store",
+            "long term storage",
+            "short term memory",
+            "session memory",
+            "session cache",
+        )
 
-    # ======================================================
-    # Confidence Scoring
-    # ======================================================
+        def extract_role(text: str) -> tuple[str, str] | None:
+            for role in roles:
+                role_pattern = re.escape(role)
+
+                for technology in technologies:
+                    patterns = (
+                        rf"\b{technology}\b\s+"
+                        rf"(?:is|will be|serves as|acts as)\s+"
+                        rf"(?:the\s+)?{role_pattern}\b",
+
+                        rf"\b{role_pattern}\b\s+"
+                        rf"(?:is|will be)\s+"
+                        rf"(?:handled by|stored in|provided by)\s+"
+                        rf"\b{technology}\b",
+                    )
+
+                    if any(
+                        re.search(pattern, text)
+                        for pattern in patterns
+                    ):
+                        return technology, role
+
+            return None
+
+        new_role = extract_role(new)
+        old_role = extract_role(old)
+
+        return bool(
+            new_role
+            and old_role
+            and new_role[1] == old_role[1]
+            and new_role[0] != old_role[0]
+        )
+
+
+    # ============================================================
+    # Confidence Calculation
+    # ============================================================
+
 
     def calculate_confidence(
         self,
-        source: str,
-        similarity: float = 0.0,
-        has_reason: bool = False,
+        similarity: float,
+        source: str = "developer",
+        previous_confidence: float = 1.0,
     ) -> float:
-        """
-        Calculate confidence in a historical decision.
-
-        NeuroDev does not treat every memory as equally reliable.
-        Source reliability is combined with semantic relevance
-        and the presence of reasoning/provenance.
-        """
 
         source_weights = {
-            "developer": 1.00,
-            "project_decision": 0.95,
-            "documentation": 0.85,
-            "verified": 0.90,
-            "agent": 0.75,
-            "conversation": 0.65,
-            "unknown": 0.50,
+            "developer": 1.0,
+            "user": 1.0,
+            "system": 0.9,
+            "agent": 0.8,
+            "inferred": 0.6,
         }
 
-        base_score = source_weights.get(
+        source_weight = source_weights.get(
             source.lower(),
-            source_weights["unknown"],
+            0.7,
         )
 
-        similarity_score = min(
-            max(similarity, 0.0),
-            1.0,
-        )
-
+        # Confidence represents the reliability of the
+        # historical decision, not just textual similarity.
         confidence = (
-            base_score * 0.60
-            + similarity_score * 0.25
-            + (0.15 if has_reason else 0.0)
+            previous_confidence * 0.8
+            + source_weight * 0.2
         )
 
         return round(
-            min(confidence, 1.0),
+            max(0.0, min(1.0, confidence)),
             3,
         )
 
-    # ======================================================
+
+    # ============================================================
     # Conflict Evaluation
-    # ======================================================
+    # ============================================================
 
     def evaluate_conflict(
         self,
         comparison: dict[str, Any],
-        previous_confidence: float,
+        previous_confidence: float = 1.0,
     ) -> dict[str, Any]:
-        """
-        Decide whether a detected difference is important
-        enough to require developer intervention.
-        """
 
         conflict_detected = comparison.get(
             "conflict_detected",
@@ -198,30 +317,27 @@ class ReasoningService:
 
         conflict_type = comparison.get(
             "conflict_type",
-            "unknown",
-        )
-
-        similarity = comparison.get(
-            "similarity",
-            0.0,
+            "unrelated",
         )
 
         if not conflict_detected:
             return {
                 "requires_user_decision": False,
                 "severity": "none",
-                "reason": "No conflicting historical decision found.",
+                "reason": "No conflict detected.",
             }
 
         if conflict_type == "direct_contradiction":
             severity = "high"
+
         elif conflict_type == "potential_conflict":
             severity = "medium"
+
         else:
             severity = "low"
 
         requires_user_decision = (
-            severity in {"high", "medium"}
+            severity in ("high", "medium")
             and previous_confidence
             >= settings.CONFIDENCE_THRESHOLD
         )
@@ -230,18 +346,15 @@ class ReasoningService:
             "requires_user_decision": requires_user_decision,
             "severity": severity,
             "reason": (
-                "A historical decision with sufficient confidence "
-                "conflicts with the new decision."
+                "A conflicting historical decision exists."
                 if requires_user_decision
-                else "Conflict exists but historical confidence "
-                     "is below the intervention threshold."
+                else "Conflict confidence is insufficient."
             ),
-            "similarity": similarity,
         }
 
-    # ======================================================
+    # ============================================================
     # Decision Context
-    # ======================================================
+    # ============================================================
 
     def build_decision_context(
         self,
@@ -249,102 +362,103 @@ class ReasoningService:
         new_reason: str,
         previous_decision: str,
         previous_reason: str,
-        comparison: dict[str, Any],
-        previous_confidence: float,
+        previous_confidence: float = 1.0,
     ) -> dict[str, Any]:
-        """
-        Build the structured reasoning result consumed by
-        the LangGraph Decision Agent.
-        """
+
+        comparison = self.compare_decisions(
+            new_decision=new_decision,
+            new_reason=new_reason,
+            previous_decision=previous_decision,
+            previous_reason=previous_reason,
+        )
 
         evaluation = self.evaluate_conflict(
             comparison=comparison,
             previous_confidence=previous_confidence,
         )
 
+        confidence = self.calculate_confidence(
+            similarity=comparison["similarity"],
+            previous_confidence=previous_confidence,
+        )
+
         return {
+            **comparison,
+            **evaluation,
+            "confidence": confidence,
             "new_decision": new_decision,
-            "new_reason": new_reason,
             "previous_decision": previous_decision,
-            "previous_reason": previous_reason,
-            "previous_confidence": previous_confidence,
-            "comparison": comparison,
-            "conflict_detected": comparison[
-                "conflict_detected"
-            ],
-            "conflict_type": comparison[
-                "conflict_type"
-            ],
-            "requires_user_decision": evaluation[
-                "requires_user_decision"
-            ],
-            "severity": evaluation["severity"],
-            "evaluation_reason": evaluation["reason"],
         }
 
-    # ======================================================
-    # Developer Resolution
-    # ======================================================
+    # ============================================================
+    # Decision Resolution
+    # ============================================================
 
     def resolve_decision(
         self,
-        selected_decision: str,
-        reason: str | None = None,
+        user_decision: str,
+        new_decision: str,
+        previous_decision: str,
+        reason: str = "",
     ) -> dict[str, Any]:
-        """
-        Create the final decision after the developer
-        resolves a conflict.
-        """
+
+        if not isinstance(user_decision, str):
+            raise ValueError("Decision must be a valid string.")
+
+        user_decision = user_decision.strip().lower()
+
+        if user_decision not in {"accept_new", "keep_previous"}:
+            raise ValueError(
+                "Decision must be 'accept_new' or 'keep_previous'."
+            )
+
+        final_decision = (
+            new_decision
+            if user_decision == "accept_new"
+            else previous_decision
+        )
+
+        if not isinstance(final_decision, str) or not final_decision.strip():
+            raise ValueError("Selected decision cannot be empty.")
 
         return {
-            "final_decision": selected_decision,
-            "reason": reason,
-            "resolved_by": "developer",
             "resolved": True,
+            "user_decision": user_decision,
+            "final_decision": final_decision,
+            "reason": reason,
         }
 
-    # ======================================================
-    # Utility Functions
-    # ======================================================
+    # ============================================================
+    # Text Utilities
+    # ============================================================
 
-    @staticmethod
-    def _normalize(text: str) -> str:
-        return " ".join(
-            text.lower().strip().split()
-        )
+    def _normalize(self, text: str) -> str:
 
-    @staticmethod
+        if not text:
+            return ""
+
+        text = text.lower().strip()
+        text = re.sub(r"[^a-z0-9\s]", " ", text)
+        text = re.sub(r"\s+", " ", text)
+
+        return text
+
     def _text_similarity(
-        first: str,
-        second: str,
+        self,
+        text_a: str,
+        text_b: str,
     ) -> float:
-        """
-        Lightweight token-overlap similarity.
 
-        Semantic similarity will ultimately be handled by
-        BGE-M3 + pgvector retrieval. This method is only
-        used for the reasoning layer's initial comparison.
-        """
+        words_a = set(text_a.split())
+        words_b = set(text_b.split())
 
-        first_tokens = set(first.split())
-        second_tokens = set(second.split())
-
-        if not first_tokens or not second_tokens:
+        if not words_a or not words_b:
             return 0.0
 
-        intersection = first_tokens.intersection(
-            second_tokens
-        )
-
-        union = first_tokens.union(
-            second_tokens
-        )
+        intersection = words_a.intersection(words_b)
+        union = words_a.union(words_b)
 
         return len(intersection) / len(union)
 
-
-# ============================================================
-# Singleton
-# ============================================================
 
 reasoning_service = ReasoningService()

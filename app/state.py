@@ -10,6 +10,13 @@ class NeuroDevState(TypedDict, total=False):
     project_id: str
 
     # --------------------------------------------------
+    # Uploaded Image Understanding
+    # --------------------------------------------------
+    images: list[dict[str, Any]]
+    image_descriptions: list[str]
+    image_context: str
+    document_context: str
+    # --------------------------------------------------
     # Planning
     # --------------------------------------------------
     tasks: list[str]
@@ -53,6 +60,7 @@ class NeuroDevState(TypedDict, total=False):
     # --------------------------------------------------
     final_decision: str
     final_response: str
+    final_decision_reason: str
 
     # --------------------------------------------------
     # Memory

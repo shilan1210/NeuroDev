@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
@@ -68,7 +68,14 @@ def route_after_decision(
 # Human-in-the-Loop Node
 # ============================================================
 
+
+
 def human_decision_node(state: NeuroDevState) -> dict:
+    """
+    Pause for the developer's decision and translate
+    their selection into the actual final decision.
+    """
+
     decision = interrupt(
         {
             "type": "decision_conflict",
@@ -79,26 +86,53 @@ def human_decision_node(state: NeuroDevState) -> dict:
             "new_reason": state.get("new_decision_reason", ""),
             "conflict_type": state.get("conflict_type", ""),
             "confidence_score": state.get("confidence_score", 0.0),
+            "options": ["accept_new", "keep_previous"],
         }
     )
 
+    if not isinstance(decision, dict):
+        raise ValueError("Invalid decision response.")
+
+    choice = str(decision.get("decision", "")).strip().lower()
+
+    if choice == "accept_new":
+        final_decision = state.get("new_decision", "")
+        final_reason = (
+            decision.get("reason")
+            or state.get("new_decision_reason", "")
+        )
+
+    elif choice == "keep_previous":
+        final_decision = state.get("previous_decision", "")
+        final_reason = (
+            decision.get("reason")
+            or state.get("previous_decision_reason", "")
+        )
+
+    else:
+        raise ValueError(
+            "Decision must be 'accept_new' or 'keep_previous'."
+        )
+
+    if not isinstance(final_decision, str) or not final_decision.strip():
+        raise ValueError("Selected decision cannot be empty.")
+
     return {
-        "user_decision": decision.get("decision", ""),
-        "final_decision": decision.get("decision", ""),
-        "new_decision_reason": decision.get(
-            "reason",
-            state.get("new_decision_reason", ""),
-        ),
+        "user_decision": choice,
+        "final_decision": final_decision.strip(),
+        "final_decision_reason": final_reason,
         "requires_user_decision": False,
         "current_agent": "human",
     }
+
+
 
 
 # ============================================================
 # Build Graph
 # ============================================================
 
-def build_workflow():
+def build_workflow(checkpointer=None):
     """
     Construct the NeuroDev LangGraph workflow.
     """
@@ -225,7 +259,7 @@ def build_workflow():
     # Final Response
     # --------------------------------------------------------
     graph.add_edge("human", "memory")
-    
+
     graph.add_edge(
         "memory",
         "response",
@@ -236,20 +270,14 @@ def build_workflow():
         END,
     )
 
-    # Human node intentionally terminates the current run.
-    # The API can resume the workflow after receiving the
-    # developer's decision.
-    
-    graph.add_edge(
-        "human",
-        END,
-    )
+    # Human node pauses execution until the developer responds.
+    # After resumption, the workflow continues to memory.
 
-    return graph.compile()
+
+
+    return graph.compile(checkpointer=checkpointer)
 
 
 # ============================================================
 # Compiled Workflow
 # ============================================================
-
-neurodev_workflow = build_workflow()
