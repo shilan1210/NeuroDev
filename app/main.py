@@ -1,6 +1,7 @@
-
+﻿
 from __future__ import annotations
 
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -62,7 +63,9 @@ from app.models import (
     ProjectCreateRequest,
     ProjectResponse,
 )
+
 from app.workflow import build_workflow
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -306,6 +309,7 @@ def signup(payload: SignupRequest):
     except EmailConfigurationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
+        logger.exception("Signup verification email failed")
         raise HTTPException(
             status_code=502,
             detail="Could not send the verification email.",
