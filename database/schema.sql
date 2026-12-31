@@ -14,8 +14,25 @@ CREATE TABLE IF NOT EXISTS projects (
     id UUID PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     description TEXT,
+    owner_account_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE projects
+ADD COLUMN IF NOT EXISTS owner_account_id TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_projects_owner
+ON projects(owner_account_id);
+
+CREATE TABLE IF NOT EXISTS project_sessions (
+    session_id TEXT PRIMARY KEY,
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    owner_account_id TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_sessions_owner
+ON project_sessions(owner_account_id, project_id);
+
 
 
 -- ============================================================

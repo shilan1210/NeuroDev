@@ -1,4 +1,4 @@
-﻿
+
 from __future__ import annotations
 
 import uuid
@@ -185,6 +185,101 @@ def get_current_account(
 
     return account
 
+def require_project_owner(project_id, account):
+    try:
+        with psycopg.connect(settings.POSTGRES_URL) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT owner_account_id
+                    FROM projects
+                    WHERE id = %s
+                    """,
+                    (project_id,),
+                )
+                row = cursor.fetchone()
+
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Project not found.",
+            )
+
+        if row[0] != account["id"]:
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have access to this project.",
+            )
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Project ownership verification failed.",
+        ) from exc
+
+def register_project_session(session_id, project_id, account):
+    try:
+        with psycopg.connect(settings.POSTGRES_URL) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT project_id, owner_account_id
+                    FROM project_sessions
+                    WHERE session_id = %s
+                    """,
+                    (session_id,),
+                )
+                row = cursor.fetchone()
+
+                if row is not None:
+                    if (
+                        str(row[0]) != str(project_id)
+                        or row[1] != account["id"]
+                    ):
+                        raise HTTPException(
+                            status_code=403,
+                            detail="You do not have access to this session.",
+                        )
+                    return
+
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM checkpoints
+                        WHERE thread_id = %s
+                    )
+                    """,
+                    (session_id,),
+                )
+
+                if cursor.fetchone()[0]:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="This existing session cannot be claimed.",
+                    )
+
+                cursor.execute(
+                    """
+                    INSERT INTO project_sessions (
+                        session_id,
+                        project_id,
+                        owner_account_id
+                    )
+                    VALUES (%s, %s, %s)
+                    """,
+                    (session_id, project_id, account["id"]),
+                )
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Session ownership verification failed.",
+        ) from exc
 
 @app.post("/auth/signup")
 def signup(payload: SignupRequest):
@@ -400,13 +495,21 @@ def health_check() -> HealthResponse:
 # ============================================================
 
 @app.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
+def chat(
+    request: ChatRequest,
+    account=Depends(get_current_account),
+) -> ChatResponse:
     """
     Start a NeuroDev conversation.
 
     session_id is used as the LangGraph thread ID.
     """
-
+    require_project_owner(request.project_id, account)
+    register_project_session(
+        request.session_id,
+        request.project_id,
+        account,
+    )
     try:
         memory_service.save_session_message(
             session_id=request.session_id,
@@ -423,7 +526,6 @@ def chat(request: ChatRequest) -> ChatResponse:
             "image_context": "",
             "document_context": "",
         }
-
         config = {
             "configurable": {
                 "thread_id": request.session_id,
@@ -501,6 +603,7 @@ async def chat_with_image(
     image: UploadFile | None = File(default=None),
     images: list[UploadFile] = File(default=[]),
     pdfs: list[UploadFile] = File(default=[]),
+    account=Depends(get_current_account),
 ) -> ChatResponse:
     """
     Analyze up to three images and extract text from up to three PDFs.
@@ -508,7 +611,12 @@ async def chat_with_image(
 
     uploads = ([image] if image is not None else []) + images
     all_uploads = uploads + pdfs
-
+    require_project_owner(project_id, account)
+    register_project_session(
+    session_id,
+    project_id,
+    account,
+)
     try:
         if len(uploads) > MAX_ATTACHMENTS_PER_TYPE:
             raise HTTPException(
@@ -728,6 +836,7 @@ async def chat_with_image(
 @app.post("/decision", response_model=DecisionResponse)
 def resolve_decision(
     request: DecisionRequest,
+    account=Depends(get_current_account),
 ) -> DecisionResponse:
     """
     Resume a paused LangGraph workflow after
@@ -739,7 +848,13 @@ def resolve_decision(
             "thread_id": request.session_id,
         }
     }
+    require_project_owner(request.project_id, account)
 
+    register_project_session(
+        request.session_id,
+        request.project_id,
+        account,
+    )
     try:
         result = app.state.neurodev_workflow.invoke(
             Command(
@@ -790,11 +905,19 @@ def resolve_decision(
 # ============================================================
 
 @app.post("/memory", response_model=MemoryResponse)
-def save_memory(request: MemoryRequest) -> MemoryResponse:
+def save_memory(
+    request: MemoryRequest,
+    account=Depends(get_current_account),
+) -> MemoryResponse:
     """
     Manually save a piece of long-term project memory.
     """
-
+    require_project_owner(request.project_id, account)
+    register_project_session(
+    request.session_id,
+    request.project_id,
+    account,
+    )
     try:
         metadata = {
             **request.metadata,
@@ -841,6 +964,7 @@ def save_memory(request: MemoryRequest) -> MemoryResponse:
 @app.post("/projects", response_model=ProjectResponse)
 def create_project(
     request: ProjectCreateRequest,
+    account=Depends(get_current_account),
 ) -> ProjectResponse:
     """Create a new project in PostgreSQL."""
 
@@ -854,14 +978,16 @@ def create_project(
                     INSERT INTO projects (
                         id,
                         name,
-                        description
+                        description,
+                        owner_account_id
                     )
-                    VALUES (%s, %s, %s)
+                    VALUES (%s, %s, %s, %s)
                     """,
                     (
                         project_id,
                         request.name,
                         request.description,
+                        account["id"],
                     ),
                 )
 
@@ -871,6 +997,7 @@ def create_project(
             project_id=str(project_id),
             name=request.name,
             description=request.description,
+            owner_account_id=account["id"],
         )
 
     except Exception as exc:
