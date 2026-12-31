@@ -32,32 +32,30 @@ Each browser tab has its own sign-in session. Opening NeuroDev in a new tab
 requires signing in again; signing out or closing one tab does not sign out
 other tabs.
 
-Email verification uses a six-digit code sent through SMTP. Enter the code in
-the app on the device where you signed up; no email link or localhost address
-is used. Codes expire after 15 minutes and allow five attempts. Use **Resend
-verification code** to get a replacement if needed.
+Email verification uses a six-digit code sent through the Gmail API over
+HTTPS. Enter the code in the app on the device where you signed up; no email
+link or localhost address is used. Codes expire after 15 minutes and allow
+five attempts. Use **Resend verification code** to get a replacement if needed.
 On the sign-in screen, choose **Forgot your password?** to receive a separate
 six-digit password reset code. Codes expire after 15 minutes, allow five
 attempts, and a successful password reset signs out all active tabs.
 Signup also flags common email-provider domain typos (for example, `gmail.co`)
 and offers a one-click correction before creating the account.
-For Gmail, enable 2-Step Verification on the sender account, create a Google
-App Password, and use that App Password (not the Gmail sign-in password):
 New account passwords need at least eight characters; no symbols or other
 character combinations are required.
 
 ```dotenv
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USERNAME=sender@gmail.com
-SMTP_PASSWORD=your-16-character-app-password
+GMAIL_CLIENT_ID=your-oauth-client-id
+GMAIL_CLIENT_SECRET=your-oauth-client-secret
+GMAIL_REFRESH_TOKEN=your-refresh-token
 SMTP_FROM_EMAIL=sender@gmail.com
-SMTP_USE_SSL=false
-SMTP_STARTTLS=true
 ```
 
-Keep these values private in the backend `.env`; never put them in frontend
-code or commit them. Serve the app over HTTPS when it is deployed publicly.
+Create the refresh token with only the Gmail API scope
+`https://www.googleapis.com/auth/gmail.send`; the sender uses that grant to
+refresh an access token and send email over HTTPS. Keep these values private in
+the backend `.env`; never put them in frontend code or commit them. Serve the
+app over HTTPS when it is deployed publicly.
 Account records are stored in the local SQLite database under `~/.neurodev` (or
 `NEURODEV_DATA_DIR`); deployments with multiple app instances need a shared,
 durable account database and storage volume.

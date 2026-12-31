@@ -55,8 +55,13 @@ class Settings(BaseSettings):
     AUTH_SESSION_DAYS: int = 30
 
     # --------------------------------------------------
-    # Email - SMTP
+    # Email - Gmail API
     # --------------------------------------------------
+    GMAIL_CLIENT_ID: str = ""
+    GMAIL_CLIENT_SECRET: str = ""
+    GMAIL_REFRESH_TOKEN: str = ""
+
+    # Legacy SMTP settings retained for existing deployments; delivery uses Gmail API.
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""

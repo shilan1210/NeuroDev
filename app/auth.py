@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import logging
 import os
 import secrets
 import sqlite3
@@ -11,11 +13,17 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Iterator
 
+import httpx
+
 from app.config import settings
 
 
 PASSWORD_ITERATIONS = 600_000
 VERIFICATION_ITERATIONS = 100_000
+GMAIL_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+GMAIL_SEND_TIMEOUT = 15
+logger = logging.getLogger(__name__)
 
 
 class AuthenticationError(ValueError):
@@ -27,6 +35,10 @@ class UnverifiedAccountError(AuthenticationError):
 
 
 class EmailConfigurationError(RuntimeError):
+    pass
+
+
+class EmailDeliveryError(RuntimeError):
     pass
 
 
@@ -443,23 +455,6 @@ class AuthService:
 
 
 def send_verification_email(recipient: str, name: str, code: str) -> None:
-    import smtplib
-
-    if not all(
-        (
-            settings.SMTP_HOST,
-            settings.SMTP_USERNAME,
-            settings.SMTP_PASSWORD,
-            settings.SMTP_FROM_EMAIL,
-        )
-    ):
-        raise EmailConfigurationError(
-            "Email sending is not configured on this NeuroDev server. "
-            "The app owner must add SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, "
-            "and SMTP_FROM_EMAIL to the backend .env file, then restart the server. "
-            "After setup, select Resend verification code."
-        )
-
     message = EmailMessage()
     message["Subject"] = "Your NeuroDev verification code"
     message["From"] = settings.SMTP_FROM_EMAIL
@@ -472,39 +467,10 @@ def send_verification_email(recipient: str, name: str, code: str) -> None:
         f"be entered up to {settings.AUTH_VERIFICATION_MAX_ATTEMPTS} times. "
         "If you did not create an account, you can ignore this email."
     )
-
-    smtp_password = settings.SMTP_PASSWORD
-    if settings.SMTP_HOST.casefold() == "smtp.gmail.com":
-        smtp_password = "".join(smtp_password.split())
-
-    if settings.SMTP_USE_SSL:
-        with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-            server.login(settings.SMTP_USERNAME, smtp_password)
-            server.send_message(message)
-    else:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-            if settings.SMTP_STARTTLS:
-                server.starttls()
-            server.login(settings.SMTP_USERNAME, smtp_password)
-            server.send_message(message)
+    _send_gmail_message(message)
 
 
 def send_password_reset_email(recipient: str, name: str, code: str) -> None:
-    import smtplib
-
-    if not all(
-        (
-            settings.SMTP_HOST,
-            settings.SMTP_USERNAME,
-            settings.SMTP_PASSWORD,
-            settings.SMTP_FROM_EMAIL,
-        )
-    ):
-        raise EmailConfigurationError(
-            "Email sending is not configured on this NeuroDev server. "
-            "The app owner must configure SMTP in the backend .env file, then restart the server."
-        )
-
     message = EmailMessage()
     message["Subject"] = "Your NeuroDev password reset code"
     message["From"] = settings.SMTP_FROM_EMAIL
@@ -517,21 +483,69 @@ def send_password_reset_email(recipient: str, name: str, code: str) -> None:
         f"be entered up to {settings.AUTH_VERIFICATION_MAX_ATTEMPTS} times. "
         "If you did not request a password reset, you can ignore this email."
     )
+    _send_gmail_message(message)
 
-    smtp_password = settings.SMTP_PASSWORD
-    if settings.SMTP_HOST.casefold() == "smtp.gmail.com":
-        smtp_password = "".join(smtp_password.split())
 
-    if settings.SMTP_USE_SSL:
-        with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-            server.login(settings.SMTP_USERNAME, smtp_password)
-            server.send_message(message)
-    else:
-        with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-            if settings.SMTP_STARTTLS:
-                server.starttls()
-            server.login(settings.SMTP_USERNAME, smtp_password)
-            server.send_message(message)
+def _send_gmail_message(message: EmailMessage) -> None:
+    if not all(
+        (
+            settings.GMAIL_CLIENT_ID,
+            settings.GMAIL_CLIENT_SECRET,
+            settings.GMAIL_REFRESH_TOKEN,
+            settings.SMTP_FROM_EMAIL,
+        )
+    ):
+        raise EmailConfigurationError(
+            "Gmail API email delivery is not configured. Set GMAIL_CLIENT_ID, "
+            "GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and SMTP_FROM_EMAIL."
+        )
+
+    # The refresh token retains the scopes granted during OAuth consent.
+    try:
+        token_response = httpx.post(
+            GMAIL_TOKEN_URL,
+            data={
+                "client_id": settings.GMAIL_CLIENT_ID,
+                "client_secret": settings.GMAIL_CLIENT_SECRET,
+                "refresh_token": settings.GMAIL_REFRESH_TOKEN,
+                "grant_type": "refresh_token",
+            },
+            timeout=GMAIL_SEND_TIMEOUT,
+        )
+        token_response.raise_for_status()
+        token_payload = token_response.json()
+        access_token = (
+            token_payload.get("access_token")
+            if isinstance(token_payload, dict)
+            else None
+        )
+        if not isinstance(access_token, str) or not access_token:
+            raise ValueError("OAuth response did not contain an access token")
+    except httpx.HTTPStatusError as exc:
+        logger.error(
+            "Gmail OAuth token refresh failed with HTTP %s",
+            exc.response.status_code,
+        )
+        raise EmailDeliveryError("Gmail OAuth token refresh failed.") from exc
+    except (httpx.RequestError, ValueError) as exc:
+        logger.error("Gmail OAuth token refresh failed (%s)", type(exc).__name__)
+        raise EmailDeliveryError("Gmail OAuth token refresh failed.") from exc
+
+    raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+    try:
+        response = httpx.post(
+            GMAIL_SEND_URL,
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={"raw": raw_message},
+            timeout=GMAIL_SEND_TIMEOUT,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        logger.error("Gmail API send failed with HTTP %s", exc.response.status_code)
+        raise EmailDeliveryError("Gmail API email delivery failed.") from exc
+    except httpx.RequestError as exc:
+        logger.error("Gmail API send failed (%s)", type(exc).__name__)
+        raise EmailDeliveryError("Gmail API email delivery failed.") from exc
 
 
 auth_service = AuthService()
