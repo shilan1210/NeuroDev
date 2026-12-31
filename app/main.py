@@ -109,6 +109,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         conninfo=settings.POSTGRES_URL,
         min_size=1,
         max_size=5,
+        kwargs={"autocommit": True},
         open=False,
     )
 
